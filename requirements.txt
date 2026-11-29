@@ -1,11 +1,14 @@
-# Python dependencies for the measurement tool (Python 3.12)
+# Hard dependency for the measurement tool (Python 3.12).
+# The tool itself stays on the standard library + pyyaml by design.
 pyyaml>=6.0          # read config + scenarios
 # Note: reading the Event Log uses PowerShell Get-WinEvent via subprocess -> pywin32 is not required.
 
-# --- Optional: rule validation ---
-# yara-python>=4.5   # runs the 3 YARA tests in tests/test_rules.py and rules/fp_scan.py.
-#                    # Without it those tests SKIP (the suite still passes); with it, all tests run.
-
-# --- Optional: report tooling (not needed to run a measurement) ---
-# python-pptx>=1.0   # python report/build_slides.py      -> report/KTLD_Slides.pptx
-# python-docx>=1.1   # python report/build_report_docx.py -> report/KTLD_Report.docx
+# --- Optional tooling (report generation + rule validation) lives in -------
+# requirements-report.txt : python-docx, python-pptx, yara-python
+#
+# Easiest path for a fresh machine - one command does everything (deps, Windows
+# tooling check, runtime dirs, smoke test):
+#     powershell -ExecutionPolicy Bypass -File .\setup.ps1
+# or, by hand:
+#     pip install -r requirements.txt            # tool only
+#     pip install -r requirements-report.txt     # + report/rule tooling

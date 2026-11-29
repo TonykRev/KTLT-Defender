@@ -27,6 +27,9 @@ Public repo: https://github.com/TonykRev/KTLT-Defender
 
 ## 🧱 Code conventions
 - **Python 3.12**, standard library + `pyyaml` only. **Tests with `unittest`** (not pytest): `python -m unittest`.
+- **Bootstrap: `setup.ps1`** (one command) installs deps (`requirements.txt` = pyyaml; `requirements-report.txt`
+  = python-docx/python-pptx/yara-python), verifies `csc.exe`/`MpCmdRun.exe`, makes runtime dirs, smoke-checks.
+  Flags: `-Venv` `-Minimal` `-Test` `-WithAtomic`. Installs software only; touches no Defender/security setting.
 - Windows interactions (Get-WinEvent, csc, MpCmdRun) are invoked via `common.run_powershell()`; **all SQL must be parameterized**.
 - **state** must be ∈ `{error, inconclusive, detected, not_detected}` (db_writer asserts this).
 - **EICAR is encoded as XOR(0x5A)+Base64 in source** → repo & binaries stay clean (Defender raises no flag on the source/clone).

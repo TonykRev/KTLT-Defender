@@ -1,0 +1,11 @@
+# Optional tooling — NOT needed to run a measurement, only to regenerate the
+# report/slides and to run the rule-validation tests. setup.ps1 installs these
+# by default; pass -Minimal to skip them.
+#
+#   python-docx  ->  python report/build_report_docx.py  (KTLD_Report.docx)
+#   python-pptx  ->  python report/build_slides.py        (KTLD_Slides.pptx)
+#   yara-python  ->  rules/fp_scan.py + the 3 YARA tests in tests/test_rules.py
+#                    (without it those tests SKIP; the suite still passes)
+python-docx>=1.1
+python-pptx>=1.0
+yara-python>=4.5
