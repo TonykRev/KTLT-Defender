@@ -19,7 +19,10 @@ Public repo: https://github.com/TonykRev/KTLT-Defender
 - **2 axes:** Axis A = 4 C# payload variants (v0 bare, v1 string-encoded, v2 disk-exec, v3 memory-exec);
   Axis B = Invoke-AtomicRedTeam across 5 groups **G1–G5** mapped to MITRE ATT&CK.
 - **4 scoring states:** `error` / `inconclusive` / `detected` / `not_detected`.
-- **Evidence:** `Microsoft-Windows-Windows Defender/Operational` log (event IDs 1006/1015/1116/1117/1118/1119…) + Sysmon.
+- **Evidence (5 channels, tiered by cost to enable — see `collect/normalize.py`):**
+  `Microsoft-Windows-Windows Defender/Operational` (1006/1015/1116/1117/1118/1119/**1121/1122**/5013…),
+  `System` 7045, `PowerShell/Operational` 4104 — tier 0, no admin; `Security` 4688/4697/4698/4657/4656/4663 —
+  tier 1, needs `vm/enable_telemetry.ps1`; Sysmon — tier 2, optional.
 - **Traceability:** each measurement = sample SHA-256 + timestamp + Defender signature version → `runs`/`measurements` tables.
 
 ## 🧱 Code conventions
@@ -95,9 +98,35 @@ _Updated: 2026-11-27_
     render-QA on this host (no LibreOffice) — content/structure checked; open in PowerPoint for layout.
   - **61 unit tests pass.** 3 commits (dc465a9, c718405, d834bc9) await manual `git push origin main`.
 
-**Next task:** Project deliverable-complete. Open report.docx + slides.pptx to review, push the 3 commits.
-Remaining known limitation (needs VM Sysmon fix, out of scope here): Sigma live-telemetry validation.
-Optional: user-driven T1562.001 RTP-state re-check.
+- ✅ **Phase 5 — TELEMETRY EXPANSION (direction B: widen the rule set's input)** (2026-11-29). Evidence 19.
+  - **Collector 2 → 5 channels:** Defender Operational (now incl. **ASR 1121/1122**), **System 7045**,
+    **PowerShell 4104**, **Security 4688/4697/4698/4657/4656/4663**, Sysmon. `log_collector` now
+    captures **EventData** fields, not just Message, and takes a per-channel event-id filter.
+  - **`collect/normalize.py` (NEW)** maps native events → the Sigma taxonomy, i.e. does what a Sigma
+    backend does. **This removes the Sysmon dependency** that had blocked all live rule validation.
+    Channels are **tiered**: 0 = default Win11 no admin, 1 = admin + audit policy, 2 = agent.
+  - **Sigma 7 → 11 rules. All 9 measured gaps now covered (was 7/9):** new `ktld_t1140_deobfuscate_decode`
+    (PowerShell 4104 — script *content*, which process telemetry never carries) and
+    `ktld_t1555_credentials_from_password_stores` (4688 command line) close the two that had no rule;
+    plus `ktld_t1543_003_service_install` (7045, coverage extension — **not** a measured run_id) and
+    `ktld_asr_audit_not_enforced` (1122 = ASR matched but in audit mode; 1121 deliberately ignored
+    since an enforced block is a Defender win already scored as `detected`).
+  - **Validation:** `sigma_validate.py` now checks logic **+ native-feed reachability** → **11/11**.
+    `rules/sigma_fp_scan.py` (NEW) runs the **first-ever live Sigma FP study**: **0 FP**, but honestly
+    only **2/11 rules had a corpus** (436 real script blocks, 2 service installs) — `Security` is
+    unreadable without admin, so 9 rules report **NOT TESTED**, not clean.
+  - `vm/enable_telemetry.ps1` (NEW) turns on the tier-1 channels (`-Apply`/`-Revert`, backs up the
+    audit policy). It only **adds** auditing, changes no security control → allowed on dev-win11.
+  - **AMSI limitation found & documented:** `Microsoft-Windows-AMSI/Operational` does **not exist** on
+    this build → AMSI content is unreachable from a plain channel; 4104 + Defender 1116/1117 used instead.
+  - **89 unit tests pass** (was 61); `tests/test_normalize.py` NEW. Report `.md` + `build_slides.py`
+    updated for the new coverage; deck rebuilt (26 slides, 0 off-canvas).
+
+**Next task:** `report/KTLD_Report.docx` is **STALE** — `report/KTLD_Report.md` was updated but no
+docx builder exists on this host (no pandoc / python-docx / npm docx). Rebuild it before submitting.
+Optional, high value: run `vm\enable_telemetry.ps1 -Apply -RegistrySacl` elevated, use the machine
+normally for some days, then re-run `rules\sigma_fp_scan.py` to give the other 9 rules a real FP figure.
+Commits await manual `git push origin main`.
 
 ## 🔁 Habit for updating this file
 - Lock in an important decision → record it in the matching section right away.

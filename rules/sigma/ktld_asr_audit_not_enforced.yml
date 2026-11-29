@@ -1,0 +1,40 @@
+title: KTLD - ASR Rule Matched in Audit Mode (Not Enforced)
+id: 596bc45b-8a3b-435d-b1e1-d11c8bbb8760
+status: experimental
+description: |
+    Supplementary rule (KTLT-Defender M11) built on Defender's own ASR telemetry, which the widened
+    telemetry set now collects (Defender Operational 1121/1122 were not read before).
+
+    Event 1122 means an Attack Surface Reduction rule MATCHED but was configured in audit mode, so
+    the operation was allowed to proceed: the attack was observed and not stopped. That is precisely
+    the gap class this project measures, and on the measurement VM it is not hypothetical - the ASR
+    spot-check (run_id 10) found T1003.001 still not_detected with no 1121 emitted, i.e. no ASR rule
+    enforced against the LSASS access.
+
+    Event 1121 (enforced block) deliberately does NOT fire this rule: that is Defender succeeding,
+    and it is already counted as a detection by the scorer. Flagging it again would double-count a
+    win as a gap.
+
+    Telemetry: Microsoft-Windows-Windows Defender/Operational 1122 (tier 0 - same channel the
+    measurement already reads).
+references:
+    - https://attack.mitre.org/techniques/T1562/001/
+    - https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference
+    - KTLT-Defender Axis B, ASR spot-check run_id 10 -> T1003.001 not_detected, no 1121
+author: KTLT Defender (Academy of Cryptography Techniques)
+date: 2026-11-29
+tags:
+    - attack.defense_evasion
+    - attack.t1562.001
+logsource:
+    product: windows
+    service: windefend
+    category: defender_asr
+detection:
+    selection_audit_only:
+        Action: 'audit'
+    condition: selection_audit_only
+falsepositives:
+    - Intentional staged rollout, where ASR rules are deliberately left in audit mode while impact
+      is assessed. The finding is still correct - the rule is simply not enforcing yet.
+level: medium

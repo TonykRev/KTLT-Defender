@@ -44,7 +44,10 @@ def slide(bg=WHITE):
     r = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, SW, SH)
     r.fill.solid(); r.fill.fore_color.rgb = bg
     r.line.fill.background(); r.shadow.inherit = False
-    r._element.spPr.insert(0, r._element.spPr.find(qn('a:prstGeom')))
+    # NOTE: do NOT reorder prstGeom before xfrm — that is schema-invalid
+    # (CT_ShapeProperties requires xfrm first) and makes PowerPoint drop the
+    # fill on repair, rendering dark (NAVY) slides white. python-pptx already
+    # emits the correct order: xfrm, prstGeom, solidFill, ln, effectLst.
     return s
 
 
@@ -62,6 +65,13 @@ def rect(s, x, y, w, h, fill, line=None, radius=False, lw=1.0):
 
 def circle(s, x, y, d, fill):
     shp = s.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(d), Inches(d))
+    shp.fill.solid(); shp.fill.fore_color.rgb = fill
+    shp.line.fill.background(); shp.shadow.inherit = False
+    return shp
+
+
+def arrow(s, x, y, w, h, shape, fill=GRAY):
+    shp = s.shapes.add_shape(shape, Inches(x), Inches(y), Inches(w), Inches(h))
     shp.fill.solid(); shp.fill.fore_color.rgb = fill
     shp.line.fill.background(); shp.shadow.inherit = False
     return shp
@@ -446,6 +456,64 @@ def render_architecture(spec):
     notes(s, spec.get("notes"))
 
 
+def render_overview(spec):
+    """End-to-end map: both axes → one per-measurement loop → SQLite → report + rules."""
+    s = slide()
+    kicker(s, spec["kicker"], spec["title"])
+
+    # Tier 1 — the two stimulus sources
+    def incard(x, w, lab, title_, sub, col):
+        rect(s, x, 1.86, w, 1.14, col, radius=True)
+        txt(s, x + 0.28, 2.00, w - 0.5, 0.3, lab, size=12, color=ICE, bold=True)
+        txt(s, x + 0.28, 2.31, w - 0.5, 0.4, title_, size=17, color=WHITE, bold=True, font=HEAD)
+        txt(s, x + 0.28, 2.70, w - 0.5, 0.3, sub, size=11.5, color=ICE)
+    incard(0.9, 5.35, "AXIS A · STATIC (FILE)", "4 C# payload variants",
+           "v0 bare · v1 encoded · v2 to-disk · v3 fileless", TEAL)
+    incard(7.1, 5.35, "AXIS B · BEHAVIOUR", "Invoke-AtomicRedTeam · G1-G5",
+           "11 ATT&CK techniques, Atomic test #1", NAVY2)
+    arrow(s, 3.37, 3.04, 0.42, 0.42, MSO_SHAPE.DOWN_ARROW)
+    arrow(s, 9.57, 3.04, 0.42, 0.42, MSO_SHAPE.DOWN_ARROW)
+
+    # Tier 2 — the one deterministic loop
+    rect(s, 0.9, 3.5, 11.55, 1.5, LIGHT, line=TEAL, radius=True, lw=1.25)
+    txt(s, 1.2, 3.62, 11.0, 0.35,
+        "run_measure.py  —  per-measurement loop  (deterministic, fully logged)",
+        size=14, bold=True, color=TEAL, font=HEAD)
+    steps = ["1  reset", "2  trigger", "3  collect", "4  fidelity", "5  score", "6  write DB"]
+    cw, gap, x0 = 1.55, 0.33, 1.25
+    for i, st in enumerate(steps):
+        x = x0 + i * (cw + gap)
+        rect(s, x, 4.12, cw, 0.66, WHITE, line=TEAL, radius=True)
+        txt(s, x, 4.17, cw, 0.56, st, size=11.5, color=NAVY, bold=True,
+            align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+        if i < len(steps) - 1:
+            txt(s, x + cw, 4.17, gap, 0.56, "›", size=18, color=TEAL,
+                align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    arrow(s, 6.47, 5.04, 0.42, 0.42, MSO_SHAPE.DOWN_ARROW)
+
+    # Tier 3 — the single store, then the two deliverables
+    rect(s, 0.9, 5.5, 4.3, 1.28, NAVY, radius=True)
+    txt(s, 1.18, 5.64, 3.85, 0.4, "results.sqlite", size=17, color=WHITE, bold=True, font=HEAD)
+    txt(s, 1.18, 6.06, 3.9, 0.7, [
+        ("one self-describing row per measurement", {"size": 11.5, "color": ICE}),
+        ("SHA-256 + timestamp + signature version", {"size": 11, "color": ICE}),
+    ], sp=2)
+    arrow(s, 5.3, 5.93, 0.42, 0.42, MSO_SHAPE.RIGHT_ARROW)
+    rect(s, 5.85, 5.5, 3.25, 1.28, TEAL, radius=True)
+    txt(s, 6.12, 5.66, 2.85, 0.4, "Report", size=16, color=WHITE, bold=True, font=HEAD)
+    txt(s, 6.12, 6.08, 2.85, 0.65, "report/generate.py → Chapter-4 tables (.docx + .pptx)",
+        size=11.5, color=ICE)
+    rect(s, 9.25, 5.5, 3.2, 1.28, NAVY2, radius=True)
+    txt(s, 9.52, 5.66, 2.8, 0.4, "Rules (M11)", size=16, color=WHITE, bold=True, font=HEAD)
+    txt(s, 9.52, 6.08, 2.8, 0.65, "2 YARA + 11 Sigma, 9/9 measured gaps",
+        size=11.5, color=ICE)
+
+    txt(s, 0.9, 6.94, 11.55, 0.35,
+        "Both axes feed one loop → one scored, logged verdict → report tables and gap-filling rules.",
+        size=12.5, italic=True, color=GRAY)
+    notes(s, spec.get("notes"))
+
+
 def render_stat(spec):
     s = slide(NAVY)
     txt(s, 0.7, 0.5, 11.9, 0.35, spec["kicker"].upper(), size=13, color=ICE, bold=True)
@@ -605,10 +673,10 @@ S = {
     "  Which forms and techniques are caught, at which layer, how fast",
     "  Axis A: raw on-disk caught, obfuscated + fileless missed; Axis B 2/11 = 18.2%",
     "The rule set",
-    "  2 YARA + 7 Sigma tied to the exact measured gaps",
+    "  2 YARA + 11 Sigma tied to the exact measured gaps — 9/9 covered",
     "  False-positive study: 0 across 12,450 goodware files",
     "  Mitigation map links each gap to its Defender layer and remedy"],
-    "notes":"The project delivers three things: the measurement tool (a reproducible harness with four-state verdicts, event-log evidence, and a fidelity gate); a validated empirical picture of what Defender actually caught on an isolated VM, attributed by layer and latency; and a supplementary rule set of two YARA and seven Sigma rules that closes the exact gaps we measured, with a zero-false-positive study and a mitigation map."},
+    "notes":"The project delivers three things: the measurement tool (a reproducible harness with four-state verdicts, event-log evidence, and a fidelity gate); a validated empirical picture of what Defender actually caught on an isolated VM, attributed by layer and latency; and a supplementary rule set of two YARA and eleven Sigma rules that closes every gap we measured, with a zero-false-positive study on the YARA side and a mitigation map."},
 
  7: {"n":7,"title":"Two measurement axes","kicker":"Design","layout":"two-panel","body":[
     "Axis A — static / file dimension",
@@ -714,7 +782,7 @@ S = {
     "Persistence - T1547.001 Run Key, T1053.005 Scheduled Task: footholds survive reboot undetected.",
     "Credential Access - T1003.001 LSASS, T1555 password stores: secrets harvested silently.",
     "Defense Evasion - T1140 Deobfuscate/Decode: payloads unpacked with no alarm raised."],
-    "notes":"The nine gaps cover the full behavioural spectrum, which is what makes them concerning. Discovery: both system and process enumeration ran with no detection. Execution via signed LOLBins: Regsvr32 and cmd both passed, because the binaries are trusted. Persistence: the Run Key and the Scheduled Task both installed cleanly, so a foothold survives reboot. Credential access: LSASS dumping and password-store theft both went unseen — and even the dedicated LSASS ASR rule missed it in our spot-check. Deobfuscation, T1140, unpacked with no alarm. Each maps to a supplementary Sigma or YARA rule, except T1555 and T1140 which remain future work."},
+    "notes":"The nine gaps cover the full behavioural spectrum, which is what makes them concerning. Discovery: both system and process enumeration ran with no detection. Execution via signed LOLBins: Regsvr32 and cmd both passed, because the binaries are trusted. Persistence: the Run Key and the Scheduled Task both installed cleanly, so a foothold survives reboot. Credential access: LSASS dumping and password-store theft both went unseen — and even the dedicated LSASS ASR rule missed it in our spot-check. Deobfuscation, T1140, unpacked with no alarm. Each of the nine now maps to a supplementary Sigma rule — T1555 and T1140 were the last two, closed by widening the telemetry the rules read."},
 
  18: {"n":18,"title":"The gaps are real","kicker":"Validity","layout":"table","body":[
     "Objection tested: are the 9 misses just a cloud-OFF or ASR-OFF artefact?",
@@ -748,17 +816,17 @@ S = {
     "notes":"Defender caught the raw sample on disk but missed the two payload forms that matter: trivial obfuscation and fileless loading. We wrote exactly two YARA rules, one per measured gap, following a minimalism principle — a supplementary rule only where Defender was shown to fail. The fileless v3 is caught by its on-disk loader, which is the pragmatic hook. The rule files embed only the already-obfuscated blob so the repository never trips an AV scan. These are our strongest-validated rules: five of five true positives and zero false positives over 12,450 real goodware files."},
 
  22: {"n":22,"title":"Sigma closes the behaviour gaps","kicker":"Rule set","layout":"two-panel","body":[
-    "Seven Sigma rules — one per not_detected technique amenable to a generic rule",
-    "  T1082, T1057 discovery (process creation)",
-    "  T1218.010 Regsvr32, T1059.003 cmd (process creation)",
-    "  T1547.001 Run Key (registry), T1053.005 Scheduled Task",
-    "  T1003.001 LSASS → Sysmon EID 10, the primary gap-filler (RTP+cloud+ASR all missed it)",
-    "  Each rule cites the run_id that evidenced its gap"],
-    "callout":["7 / 7 logic-validated","fire on crafted positive events, silent on benign (sigma_validate.py)","Honest caveat: live-telemetry FP study BLOCKED","Sysmon unavailable (image-level bug)","deployed Sigma FP rate remains an open item"],
-    "notes":"For the behavioural gaps we wrote seven Sigma rules, each traceable to the run_id that documented the gap. The LSASS rule is the headline one: because RTP, cloud, and the dedicated ASR rule all missed T1003.001, a Sysmon-EID-10 process-access rule is the only remaining control in this configuration. We are deliberately honest: all seven pass logical validation, firing on crafted positive events and staying silent on benign ones, but we could not run a live false-positive study because Sysmon would not load on the VM. Unlike the YARA rules, the Sigma rules carry no field false-positive figure yet, and we flag that as open."},
+    "Eleven Sigma rules — all 9 measured gaps covered (was 7 of 9)",
+    "  T1082, T1057 discovery · T1218.010 Regsvr32, T1059.003 cmd (process creation)",
+    "  T1547.001 Run Key (registry) · T1053.005 Scheduled Task",
+    "  T1003.001 LSASS → Sysmon EID 10 or Security 4656 — the primary gap-filler",
+    "  T1140 → PowerShell 4104 script text · T1555 → 4688 command line — the last two gaps",
+    "  Plus System 7045 service install and Defender 1122 'ASR matched but not enforced'"],
+    "callout":["11 / 11 logic-validated","11 / 11 reachable from native channels — no Sysmon needed","Live FP study UNBLOCKED: 0 false positives","but only 2 / 11 rules had a corpus (tier-1 needs admin)","evidence 19"],
+    "notes":"For the behavioural gaps we now have eleven Sigma rules, each traceable to the run_id that documented the gap. The LSASS rule is the headline one: because RTP, cloud, and the dedicated ASR rule all missed T1003.001, a process-access rule is the only remaining control in this configuration. The important change since the first draft is not the number of rules but the telemetry underneath them. The rules were blocked by Sysmon being unavailable on the VM — but a Sigma backend does not actually need Sysmon, it maps the rule taxonomy onto whatever channel the SIEM holds, so we wrote that mapping for native Windows channels. That did two things. It closed the last two gaps: T1140 needs script content, which only PowerShell 4104 carries, and T1555 needs command lines, which Security 4688 carries. And it made a live false-positive study possible for the first time — zero false positives, though honestly only two of the eleven rules had a corpus on a non-elevated host, so the other nine are reported as not tested rather than clean."},
 
  23: {"n":23,"title":"Technique → layer → fix","kicker":"Mitigation","layout":"table","body":[
-    "Two confirmed wins across two layers; most gaps map to a concrete supplementary control."],
+    "Two confirmed wins across two layers; every measured gap now maps to a supplementary control."],
     "table_headers":["Technique","Verdict","Defender layer","Fix / supplementary rule"],
     "table_rows":[["T1059.001 PowerShell (Mimikatz)","detected","AMSI (~3.8 s)","Covered — keep AMSI on"],
                   ["T1562.001 Impair Defenses","detected","Tamper Protection","Covered — keep Tamper on"],
@@ -766,9 +834,9 @@ S = {
                   ["T1547.001 / T1053.005 persistence","not_detected","none","Sigma + registry / task auditing"],
                   ["T1218.010 / T1059.003 LOLBins","not_detected","none","Sigma + WDAC / AppLocker"],
                   ["Axis A v1 / v3 payloads","not_detected","none (signature)","2 YARA rules (encoded + loader)"],
-                  ["T1555 / T1140 (stores, deobfuscation)","not_detected","none","Future work — cred-vault + deobfuscation auditing"]],
-    "callout":["Minimalism: a rule only where Defender was measured to fail","2 YARA + 7 Sigma, each tied to a run_id gap","T1555 + T1140: no rule yet — flagged as future work"],
-    "notes":"The actionable synthesis: for each measured technique, which Defender layer stopped it, and if none did, what we recommend. The two wins come from two different layers — AMSI on the script buffer and Tamper Protection on Defender's own config — and the advice is to keep them on. For LSASS we pair the Sigma rule with the ASR rule as defence-in-depth. Persistence and LOLBin gaps need native auditing and application control. The two payload gaps are closed by the YARA rules. Two gaps — T1555 and T1140 — have no rule yet and are honestly marked as future work. Every row traces to a measured verdict."},
+                  ["T1555 / T1140 (stores, deobfuscation)","not_detected","none","Sigma on 4688 cmdline + PowerShell 4104"]],
+    "callout":["Minimalism: a rule only where Defender was measured to fail","2 YARA + 11 Sigma — 9/9 measured gaps covered","Widening telemetry closed the last two gaps"],
+    "notes":"The actionable synthesis: for each measured technique, which Defender layer stopped it, and if none did, what we recommend. The two wins come from two different layers — AMSI on the script buffer and Tamper Protection on Defender's own config — and the advice is to keep them on. For LSASS we pair the Sigma rule with the ASR rule as defence-in-depth. Persistence and LOLBin gaps need native auditing and application control. The two payload gaps are closed by the YARA rules. T1555 and T1140 were the last two uncovered gaps, and they were closed by widening the telemetry rather than by writing cleverer rules: command-line capture in Security 4688 makes credential-store access visible, and PowerShell 4104 carries script content that process-creation telemetry never does. Every row traces to a measured verdict."},
 
  24: {"n":24,"title":"Read the results within these bounds","kicker":"Limitations","layout":"content","body":[
     "Atomic test #1 only: a miss means this variant evaded Defender, not every variant of the technique.",
@@ -783,13 +851,16 @@ S = {
     "Defender defends what it knows: raw on-disk files (signature), script buffers (AMSI), its own config (Tamper).",
     "It is largely blind to attacker behaviour: 2/11 stopped (18.2%); obfuscated v1 and fileless v3 both missed.",
     "Cloud-ON (0/3) and the LSASS ASR rule did not close the gaps — real coverage limits, not config artefacts.",
-    "The rules close the measured gaps: 2 YARA (0 FP / 12,450) + 7 Sigma; T1555 and T1140 remain future work.",
+    "The rules close every measured gap: 2 YARA (0 FP / 12,450) + 11 Sigma, 9/9 gaps covered.",
     "Recommend: deploy the rule set; keep AMSI and Tamper Protection enabled.",
     "Recommend: enable the LSASS ASR rule + the LSASS Sigma (EID 10) as defence-in-depth.",
     "Recommend: turn on command-line, registry and scheduled-task auditing for the persistence/discovery gaps.",
     "Recommend: constrain Regsvr32 and cmd LOLBins with WDAC / AppLocker."],
-    "callout":["Future work","Run every atomic per technique;","repair Sysmon for a live Sigma FP study;","write rules for T1555 + T1140;","test beyond the EICAR proxy."],
-    "notes":"To close: within a reproducible, automated framework, Defender defends content it already knows but is largely blind to behaviour. It stopped two of eleven techniques and caught only the two payload variants that wrote plaintext to disk, and our spot-checks prove neither cloud nor ASR rescues the rest. The contribution is a validated, low-false-positive rule set that covers the worst blind spots. The recommendations are concrete and ordered by impact: deploy the rules, keep the two working layers on, add LSASS defence-in-depth, enable the auditing the Sigma rules need, and constrain LOLBins. Future work repairs Sysmon, broadens the atomic matrix, and closes the two remaining gaps."},
+    "callout":["Future work","Run every atomic per technique;","enable tier-1 auditing for a full Sigma FP study;","re-check T1003.001 once Sysmon loads;","test beyond the EICAR proxy."],
+    "notes":"To close: within a reproducible, automated framework, Defender defends content it already knows but is largely blind to behaviour. It stopped two of eleven techniques and caught only the two payload variants that wrote plaintext to disk, and our spot-checks prove neither cloud nor ASR rescues the rest. The contribution is a validated, low-false-positive rule set that now covers all nine measured gaps. The last two were closed not by writing cleverer rules but by widening the telemetry the rules read, which is the general lesson: detection coverage is bounded by what you collect. The recommendations are concrete and ordered by impact: deploy the rules, keep the two working layers on, add LSASS defence-in-depth, enable the auditing the Sigma rules need, and constrain LOLBins. Future work turns on the tier-1 channels so the remaining nine rules get a live false-positive figure, broadens the atomic matrix, and revisits LSASS once Sysmon can be loaded."},
+
+ 26: {"n":26,"title":"The whole pipeline on one page","kicker":"Overview","layout":"overview","body":[],
+    "notes":"Before the details, here is the entire system end-to-end. Both measurement axes feed one deterministic loop. Axis A hands Defender the four payload forms; Axis B drives the eleven ATT&CK atomics. run_measure.py runs every trial through the same six stages — reset, trigger, collect logs, fidelity, score, write — and emits exactly one row to results.sqlite. That single store then drives everything downstream: the Chapter-4 report tables and the supplementary YARA/Sigma rule set for the gaps. The next five slides zoom into each piece: the two axes, the four states and fidelity gate, the three code blocks, the evidence log, and the isolated environment."},
 }
 
 RENDER = {
@@ -797,6 +868,7 @@ RENDER = {
     "content": render_content, "table": render_table, "architecture": render_architecture,
     "stat": render_stat, "killchain": render_killchain,
     "axisa": render_axisa_table, "twowins": render_twowins, "yara": render_yara,
+    "overview": render_overview,
 }
 
 # ===================== assemble in order =====================
@@ -814,6 +886,7 @@ for n in (2, 3, 4, 5):
     emit(n)
 build_divider("Part I", "Methodology & System Design",
               "Two axes, four scoring states, a fidelity gate, and the measurement loop.")  # 6
+emit(26)                                                             # 7 — end-to-end overview
 for n in (7, 8, 9, 10, 11):
     emit(n)
 build_divider("Part II", "Measurement Results & Validity",
@@ -825,5 +898,6 @@ build_divider("Part III", "Supplementary Rules & Mitigation",
 for n in (21, 22, 23, 24, 25):
     emit(n)
 
-prs.save("report/KTLD_Slides.pptx")
-print("saved report/KTLD_Slides.pptx with", len(prs.slides._sldIdLst), "slides")
+_out = sys.argv[1] if len(sys.argv) > 1 else "report/KTLD_Slides.pptx"
+prs.save(_out)
+print("saved", _out, "with", len(prs.slides._sldIdLst), "slides")

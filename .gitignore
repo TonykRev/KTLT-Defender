@@ -21,6 +21,9 @@ __pycache__/
 tmp/
 goodware/
 
+# Audit-policy backup written by vm/enable_telemetry.ps1 (host-specific, never commit)
+vm/telemetry-backup/
+
 # OS
 Thumbs.db
 desktop.ini

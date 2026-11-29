@@ -71,5 +71,79 @@ class Mocked(unittest.TestCase):
         self.assertEqual(sorted(e.source for e in r), ["defender", "sysmon"])
 
 
+class NativeChannels(unittest.TestCase):
+    """The widened telemetry set: EventData capture and the native Windows channels."""
+
+    FULL_CFG = {"evidence": {
+        "defender_log": "Microsoft-Windows-Windows Defender/Operational",
+        "sysmon_log": "Microsoft-Windows-Sysmon/Operational",
+        "security_log": "Security",
+        "security_event_ids": {4688: "Process creation", 4697: "Service installed"},
+        "system_log": "System",
+        "system_event_ids": [7045],
+        "powershell_log": "Microsoft-Windows-PowerShell/Operational",
+        "powershell_event_ids": [4104],
+    }}
+
+    def test_event_data_is_parsed_into_data(self):
+        out = json.dumps([{"Id": 7045, "TimeCreated": "t", "Message": "m",
+                           "Data": {"ServiceName": "Svc", "ImagePath": "x.exe"}}])
+        with mock.patch.object(common, "run_powershell", fake(out)):
+            r = lc.collect_system_events(START, END, self.FULL_CFG)
+        self.assertEqual(r[0].data, {"ServiceName": "Svc", "ImagePath": "x.exe"})
+        self.assertEqual(r[0].source, "system")
+
+    def test_missing_or_bad_data_yields_empty_dict(self):
+        for payload in ({"Id": 1, "TimeCreated": "t", "Message": "m"},
+                        {"Id": 1, "TimeCreated": "t", "Message": "m", "Data": "oops"}):
+            with mock.patch.object(common, "run_powershell", fake(json.dumps([payload]))):
+                r = lc.collect_defender_events(START, END, CFG)
+            self.assertEqual(r[0].data, {})
+
+    def test_data_values_are_stringified(self):
+        out = json.dumps([{"Id": 4104, "TimeCreated": "t", "Message": "m",
+                           "Data": {"MessageNumber": 1, "Path": None}}])
+        with mock.patch.object(common, "run_powershell", fake(out)):
+            r = lc.collect_powershell_events(START, END, self.FULL_CFG)
+        self.assertEqual(r[0].data, {"MessageNumber": "1", "Path": ""})
+
+    def test_channels_absent_from_config_are_skipped(self):
+        out = json.dumps([{"Id": 1, "TimeCreated": "t", "Message": "m"}])
+        with mock.patch.object(common, "run_powershell", fake(out)):
+            for fn in (lc.collect_security_events, lc.collect_system_events,
+                       lc.collect_powershell_events):
+                self.assertEqual(fn(START, END, CFG), [])   # CFG has no native channels
+
+    def test_collect_all_merges_every_configured_channel(self):
+        out = json.dumps([{"Id": 1, "TimeCreated": "t", "Message": "m"}])
+        with mock.patch.object(common, "run_powershell", fake(out)):
+            r = lc.collect_all(START, END, self.FULL_CFG)
+        self.assertEqual(sorted(e.source for e in r),
+                         ["defender", "powershell", "security", "sysmon", "system"])
+
+    def test_event_id_filter_reaches_the_script(self):
+        s = lc._build_script("Security", START, END, [4688, 4697])
+        self.assertIn("$flt['Id']=@(4688,4697)", s)
+        self.assertIn("-MaxEvents", s)
+        self.assertNotIn("Id'][=]", s)
+
+    def test_no_id_filter_when_none(self):
+        self.assertNotIn("$flt['Id']", lc._build_script("System", START, END, None))
+
+    def test_ids_from_dict_or_list(self):
+        cfg = {"evidence": {"security_event_ids": {4688: "a"}, "system_event_ids": [7045]}}
+        self.assertEqual(lc._ids(cfg, "security_event_ids"), [4688])
+        self.assertEqual(lc._ids(cfg, "system_event_ids"), [7045])
+        self.assertIsNone(lc._ids(cfg, "missing_key"))
+        self.assertIsNone(lc._ids({"evidence": {"x": ["bad"]}}, "x"))
+
+    def test_security_unreadable_is_not_an_error(self):
+        """Without administrator the Security channel cannot be read; that must yield [], not raise."""
+        end = datetime.now(timezone.utc)
+        start = end - timedelta(minutes=5)
+        r = lc.collect_security_events(start.isoformat(), end.isoformat(), self.FULL_CFG)
+        self.assertIsInstance(r, list)
+
+
 if __name__ == "__main__":
     unittest.main()

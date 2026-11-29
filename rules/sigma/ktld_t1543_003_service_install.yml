@@ -1,0 +1,56 @@
+title: KTLD - Suspicious Windows Service Installation
+id: 13e5de9a-ea67-4249-a4d7-1ad702433f85
+status: experimental
+description: |
+    Coverage extension (KTLT-Defender M11) unlocked by widening the telemetry set, NOT a rule for a
+    measured run_id: T1543.003 was not part of the 11 measured atomics, so no detection state was
+    recorded for it. It is included because service creation is the persistence path adjacent to the
+    two persistence gaps that WERE measured and missed (T1547.001 Run key, T1053.005 scheduled task),
+    and because the signal costs nothing to collect - System 7045 is written by the Service Control
+    Manager on a default Windows 11, with no administrator and no audit policy.
+
+    Flags a service whose image path is an interpreter, a proxy-execution LOLBin, or a user-writable
+    directory - the shape of a service used for persistence rather than a shipped product service.
+
+    Telemetry: System 7045 (tier 0), or Security 4697 (tier 1) where service auditing is on.
+references:
+    - https://attack.mitre.org/techniques/T1543/003/
+    - KTLT-Defender Axis B, scenarios G4 (persistence) - adjacent measured gaps T1547.001, T1053.005
+author: KTLT Defender (Academy of Cryptography Techniques)
+date: 2026-11-29
+tags:
+    - attack.persistence
+    - attack.privilege_escalation
+    - attack.t1543.003
+logsource:
+    category: service_install
+    product: windows
+detection:
+    selection_interpreter:
+        ImagePath|contains:
+            - 'powershell'
+            - 'pwsh.exe'
+            - 'cmd.exe /c'
+            - 'cmd /c'
+            - '%COMSPEC%'
+            - 'rundll32'
+            - 'regsvr32'
+            - 'mshta'
+            - 'wscript'
+            - 'cscript'
+            - '-enc'
+            - '-nop'
+            - 'DownloadString'
+            - 'FromBase64String'
+    selection_userwritable:
+        ImagePath|contains:
+            - '\Users\Public\'
+            - '\AppData\Local\Temp\'
+            - '\AppData\Roaming\'
+            - '\Windows\Temp\'
+            - '\ProgramData\'
+    condition: selection_interpreter or selection_userwritable
+falsepositives:
+    - Vendor agents and installers that stage a service binary under ProgramData
+    - Development and packaging tooling registering a helper service from a user directory
+level: medium

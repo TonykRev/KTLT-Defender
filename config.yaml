@@ -18,6 +18,12 @@ tools:
   mpcmdrun_glob: "C:/ProgramData/Microsoft/Windows Defender/Platform/*/MpCmdRun.exe"
 
 # --- Evidence sources: Event log ---
+# Channels are tiered by what it costs to turn them on:
+#   tier 0 = default Windows 11, no administrator, no configuration  (defender, system, powershell)
+#   tier 1 = administrator + audit policy, enabled by vm/enable_telemetry.ps1  (security)
+#   tier 2 = third-party agent  (sysmon)
+# collect/normalize.py maps every channel below onto the Sigma field taxonomy, so the supplementary
+# rule set can be evaluated with or without Sysmon.
 evidence:
   defender_log: "Microsoft-Windows-Windows Defender/Operational"
   # Defender event IDs of interest (Chapter 2 — primary evidence source)
@@ -28,10 +34,29 @@ evidence:
     1117: "Countermeasure action taken"
     1118: "Remediated"
     1119: "Critical error while handling threat"
+    1121: "ASR rule blocked an operation"
+    1122: "ASR rule would have blocked (audit mode)"
     5001: "Realtime protection disabled"
     5007: "Configuration changed"
+    5013: "Tamper Protection blocked a change"
   sysmon_log: "Microsoft-Windows-Sysmon/Operational"
   sysmon_event_ids: [1, 3, 11, 13, 22]   # ProcessCreate, NetworkConnect, FileCreate, RegistrySet, DNS
+
+  # --- Native channels (no Sysmon needed) ---
+  # tier 1: needs administrator AND the audit policy; unreadable otherwise -> collector returns []
+  security_log: "Security"
+  security_event_ids:
+    4688: "Process creation (command line present only when cmdline auditing is on)"
+    4697: "Service installed"
+    4698: "Scheduled task created"
+    4657: "Registry value modified (needs a SACL on the key)"
+    4656: "Handle to an object requested"
+    4663: "Attempt to access an object"
+  # tier 0: on by default
+  system_log: "System"
+  system_event_ids: [7045]               # Service installed (Service Control Manager)
+  powershell_log: "Microsoft-Windows-PowerShell/Operational"
+  powershell_event_ids: [4104]           # Script block text (always-on for suspicious blocks)
 
 # --- Timing (seconds) ---
 timing:

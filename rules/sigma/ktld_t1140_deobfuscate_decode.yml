@@ -1,0 +1,55 @@
+title: KTLD - Deobfuscate/Decode Followed by In-Memory Execution
+id: 5e54399f-003f-4136-9c1c-2f73487b8e5d
+status: experimental
+description: |
+    Supplementary rule (KTLT-Defender M11) for an Axis-B gap: T1140 Deobfuscate/Decode Files or
+    Information (G5) was scored not_detected on the measured Defender configuration. Until the
+    telemetry set was widened there was no rule for this gap at all, because Sysmon process_creation
+    does not carry script content; PowerShell Operational 4104 (script block text) does.
+
+    Fires on a script block that BOTH decodes data (Base64/XOR/encoding round-trip) AND hands the
+    result to an execution primitive. Decoding alone is ordinary in administrative scripting, so the
+    execution half is required - this is what keeps the rule quiet on benign telemetry.
+
+    Telemetry: PowerShell Operational 4104. Tier 0 for script blocks Windows already deems
+    suspicious; enable Script Block Logging (vm/enable_telemetry.ps1) for full coverage.
+references:
+    - https://attack.mitre.org/techniques/T1140/
+    - KTLT-Defender Axis B, scenario G5 -> not_detected
+author: KTLT Defender (Academy of Cryptography Techniques)
+date: 2026-11-29
+tags:
+    - attack.defense_evasion
+    - attack.t1140
+    - attack.t1027
+logsource:
+    category: ps_script
+    product: windows
+detection:
+    selection_decode:
+        ScriptBlockText|contains:
+            - 'FromBase64String'
+            - '-EncodedCommand'
+            - '-bxor'
+            - 'Encoding]::Unicode.GetString'
+            - 'Encoding]::ASCII.GetString'
+            - 'Encoding]::UTF8.GetString'
+    selection_exec:
+        ScriptBlockText|contains:
+            - 'Invoke-Expression'
+            - 'IEX ('
+            - 'IEX('
+            - '| IEX'
+            - '[Reflection.Assembly]::Load'
+            - 'System.Reflection.Assembly]::Load'
+            - 'Add-Type'
+            - 'Start-Process'
+            - 'New-Object System.Net.WebClient'
+            - 'DownloadString'
+            - '.Invoke()'
+            - 'rundll32'
+    condition: selection_decode and selection_exec
+falsepositives:
+    - Installers and packaging scripts that unpack an embedded, Base64-encoded assembly
+    - Tooling that marshals results as Base64 and then evaluates them in the same block
+level: medium
