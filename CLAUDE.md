@@ -121,12 +121,18 @@ _Updated: 2026-11-27_
     this build → AMSI content is unreachable from a plain channel; 4104 + Defender 1116/1117 used instead.
   - **89 unit tests pass** (was 61); `tests/test_normalize.py` NEW. Report `.md` + `build_slides.py`
     updated for the new coverage; deck rebuilt (26 slides, 0 off-canvas).
+  - **`report/build_report_docx.py` NEW** — renders `KTLD_Report.md` → `KTLD_Report.docx` (Word TOC
+    field, 14 tables, A4/2cm, Cambria+Calibri). **The `.md` is now the single source of truth**: the
+    `.docx` is generated, never hand-edited, so the two can no longer drift. `.docx` rebuilt and
+    verified: 50 headings / 14 tables / 66 list items, word-count ratio 1.00 vs source, no table
+    wider than the text area. Optional report deps recorded in `requirements.txt` (python-docx,
+    python-pptx) — the measurement tool itself still needs only `pyyaml`.
 
-**Next task:** `report/KTLD_Report.docx` is **STALE** — `report/KTLD_Report.md` was updated but no
-docx builder exists on this host (no pandoc / python-docx / npm docx). Rebuild it before submitting.
-Optional, high value: run `vm\enable_telemetry.ps1 -Apply -RegistrySacl` elevated, use the machine
-normally for some days, then re-run `rules\sigma_fp_scan.py` to give the other 9 rules a real FP figure.
-Commits await manual `git push origin main`.
+**Next task:** Deliverables are consistent again (`.md` → `.docx` → `.pptx` all say 11 Sigma / 9-of-9
+gaps). **Open `report/KTLD_Report.docx` in Word once and accept the "update fields" prompt** so the
+TOC fills in, then check layout. Optional, high value: run `vm\enable_telemetry.ps1 -Apply -RegistrySacl`
+elevated, use the machine normally for some days, then re-run `rules\sigma_fp_scan.py` to give the
+other 9 rules a real FP figure. Commits await manual `git push origin main`.
 
 ## 🔁 Habit for updating this file
 - Lock in an important decision → record it in the matching section right away.
