@@ -606,30 +606,32 @@ def render_yara(spec):
 def render_killchain(spec):
     s = slide()
     kicker(s, spec["kicker"], spec["title"])
-    tactics = [("Discovery", TEAL), ("Execution", NAVY), ("Persistence", TEAL),
-               ("Cred Access", NAVY), ("Defense Evasion", TEAL)]
+    # Ribbon follows the ACTUAL body categories, so a tactic with no gap is never shown.
+    tactics = [(ln.split(" - ")[0].strip(), TEAL if i % 2 == 0 else NAVY)
+               for i, ln in enumerate(spec["body"])]
     n = len(tactics)
-    cw = 2.15
-    gap = (12.0 - n * cw) / (n - 1)
+    gap = 0.55
+    cw = (12.0 - gap * (n - 1)) / n
     for i, (t, col) in enumerate(tactics):
         x = 0.7 + i * (cw + gap)
         rect(s, x, 1.85, cw, 0.62, col, radius=True)
         txt(s, x, 1.9, cw, 0.52, t, size=13, color=WHITE, bold=True,
             align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, font=HEAD)
         if i < n - 1:
-            txt(s, x + cw, 1.9, gap, 0.52, "›", size=20, color=GRAY,
+            txt(s, x + cw, 1.9, gap, 0.52, "›", size=18, color=GRAY,
                 align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
-    # per-tactic rows
+    # per-tactic rows: heading / techniques / consequence on three separate, non-overlapping lines
+    m = len(spec["body"])
+    row_h = 0.98 if m <= 4 else min(0.98, 4.0 / m)
     for i, ln in enumerate(spec["body"]):
-        y = 2.95 + i * 0.78
+        y = 2.95 + i * row_h
         tac, _, rest = ln.partition(" - ")
-        circle(s, 0.75, y + 0.06, 0.16, RED)
         techs, _, conseq = rest.partition(":")
-        txt(s, 1.1, y, 11.4, 0.4,
-            [(tac.strip() + "  ", {"size": 15.5, "bold": True, "color": NAVY, "font": HEAD}),
-             (techs.strip(), {"size": 14, "bold": True, "color": RED})])
+        circle(s, 0.75, y + 0.08, 0.16, RED)
+        txt(s, 1.1, y, 11.4, 0.3, tac.strip(), size=15, color=NAVY, bold=True, font=HEAD)
+        txt(s, 1.1, y + 0.31, 11.4, 0.26, techs.strip(), size=12.5, color=RED, bold=True)
         if conseq:
-            txt(s, 1.1, y + 0.36, 11.4, 0.4, conseq.strip(), size=13, color=INK)
+            txt(s, 1.1, y + 0.58, 11.4, 0.3, conseq.strip(), size=12, color=INK)
     notes(s, spec.get("notes"))
 
 
