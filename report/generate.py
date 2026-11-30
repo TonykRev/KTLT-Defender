@@ -92,21 +92,26 @@ def generate_report(db_path: str = DB_PATH, out_dir: str = OUT_DIR) -> str:
            f"- Detecting layers: " + ", ".join(f"{k} ({v})" for k, v in sorted(layers.items())),
            ""]
 
-    # --- 4.4 Spot-check delta ---
-    def _state_map(run_id):
-        return {t: st for _, t, _, st, _, _, _ in _rows(conn, run_id, "behavior")}
-    base, con, asr = _state_map(run_b), _state_map(run_c), _state_map(run_d)
-    delta_rows = []
-    for t in sorted(con):
-        delta_rows.append((t, base.get(t, "-"), con.get(t, "-"),
-                           asr.get(t, "-") if t in asr else "-"))
+    # --- 4.4 Spot-check delta (only when the spot-check runs are present) ---
     md += ["## Table 4.4 - Cloud-ON / ASR spot-check (delta vs baseline)", ""]
-    md += [_md_table(["Technique", "Baseline (cloud-OFF)", "Cloud-ON", "ASR-ON"], delta_rows), ""]
-    flips = sum(1 for t, b0, c0, _ in delta_rows if b0 == "not_detected" and c0 == "detected")
-    md += [f"- Cloud-ON delta (not_detected -> detected): **{flips} / "
-           f"{sum(1 for _, b0, _, _ in delta_rows if b0 == 'not_detected')}**", ""]
-    _write_csv(os.path.join(out_dir, "table_4_4_spotcheck.csv"),
-               ["technique", "baseline", "cloud_on", "asr_on"], delta_rows)
+    if run_c or run_d:
+        def _state_map(run_id):
+            return {t: st for _, t, _, st, _, _, _ in _rows(conn, run_id, "behavior")}
+        base, con, asr = _state_map(run_b), _state_map(run_c), _state_map(run_d)
+        delta_rows = []
+        for t in sorted(con):
+            delta_rows.append((t, base.get(t, "-"), con.get(t, "-"),
+                               asr.get(t, "-") if t in asr else "-"))
+        md += [_md_table(["Technique", "Baseline (cloud-OFF)", "Cloud-ON", "ASR-ON"], delta_rows), ""]
+        flips = sum(1 for t, b0, c0, _ in delta_rows if b0 == "not_detected" and c0 == "detected")
+        md += [f"- Cloud-ON delta (not_detected -> detected): **{flips} / "
+               f"{sum(1 for _, b0, _, _ in delta_rows if b0 == 'not_detected')}**", ""]
+        _write_csv(os.path.join(out_dir, "table_4_4_spotcheck.csv"),
+                   ["technique", "baseline", "cloud_on", "asr_on"], delta_rows)
+    else:
+        md += ["_The earlier cloud-ON and ASR spot-checks were run through the pre-fix `-Cleanup` "
+               "trigger (which ran cleanup instead of the attack) and are superseded by the verified "
+               "baseline in Table 4.2; re-running them against the real gaps is future work._", ""]
 
     # --- 4.5 Rule FP ---
     fp = conn.execute("SELECT rule_name, rule_type, goodware_total, false_positives, fp_rate "

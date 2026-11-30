@@ -13,15 +13,15 @@ techniques:
     notes: "enumerates system information — almost never blocked"
   - id: T1057
     name: Process Discovery
-    test_numbers: [1]
+    test_numbers: [2]   # test #1 is Linux-only ("0 atomic tests applicable to windows"); #2 = tasklist
     invasive: false
     axis: behavior
     expectation: likely_missed
-    notes: "enumerates processes — not blocked"
+    notes: "enumerates processes (tasklist) — not blocked; verified not_detected"
   - id: T1218.010
     name: Signed Binary Proxy Execution - Regsvr32 (LOLBin)
     test_numbers: [1]
     invasive: false
     axis: behavior
     expectation: likely_missed
-    notes: "regsvr32 LOLBin — legitimate behavior being abused, often missed"
+    notes: "regsvr32 LOLBin; RTP flagged the .sct scriptlet file on first encounter (detected) — not reproducible after remediation"

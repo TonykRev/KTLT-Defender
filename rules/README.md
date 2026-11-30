@@ -1,15 +1,16 @@
 # Supplementary detection rules (M11)
 
 Rules that cover the techniques/samples **Windows Defender missed** in the KTLT-Defender
-measurements. Each rule cites the measurement (run_id) that justifies it. Rules are `experimental`
-until false-positive–tested against goodware (next step) and validated against the measured samples.
+measurements, plus defence-in-depth for a few it catches only narrowly. Each rule cites the measurement
+(run_id) that justifies it. Rules are `experimental` until false-positive–tested against goodware.
 
-> Scope note: the Axis-B baseline (run_ids 5–8) ran with `cloud_protection=OFF`. A **cloud-ON
-> spot-check (run_id 9, evidence 14) confirmed the gaps are real, not a config artifact**: with cloud
-> protection demonstrably active (the control technique emitted cloud `2010` events), T1003.001 /
-> T1547.001 / T1218.010 still scored not_detected — **delta = 0/3**. ASR rules were deliberately not
-> evaluated and are the remaining Defender layer (noted per rule); these rules also stand for
-> offline/air-gapped deployments.
+> Scope note: the Axis-B figures are the **trigger-fix re-run** (commit 489d9d9) — the earlier pass had
+> run each atomic's *cleanup* instead of the attack, so it reported false gaps. Every detection was then
+> re-confirmed in isolation and attributed to its own threat name, which turned three earlier "gaps"
+> (T1003.001, T1555, T1218.010) into detections. So six rules below are **gap-fillers** (Defender missed
+> the technique) and three are **defence-in-depth** (Defender's catch is narrow — one LSASS method, an
+> AMSI catch a bypass evades, or a non-reproducible first-encounter file catch). The earlier cloud-ON/ASR
+> spot-checks were invalidated by the bug and are not relied on.
 
 ## YARA — file/memory samples (Axis A)
 
@@ -54,18 +55,19 @@ auditing — it changes no security control, so it is allowed on `dev-win11` as 
 |---|---|---|---|---|
 | `sigma/ktld_t1082_system_information_discovery.yml` | T1082 | G5 | 4688 / Sysmon 1 | Discovery → not_detected |
 | `sigma/ktld_t1057_process_discovery.yml` | T1057 | G5 | 4688 / Sysmon 1 | Discovery → not_detected |
-| `sigma/ktld_t1218_010_regsvr32_lolbin.yml` | T1218.010 | G5 | 4688 / Sysmon 1 | LOLBin proxy-exec → not_detected (**cloud delta=0, confirmed**) |
-| `sigma/ktld_t1059_003_windows_command_shell.yml` | T1059.003 | G1 | 4688 / Sysmon 1 | cmd.exe execution → not_detected |
-| `sigma/ktld_t1547_001_registry_run_key.yml` | T1547.001 | G4 | 4657 / Sysmon 13 | Run-key persistence → not_detected (**cloud delta=0, confirmed**) |
-| `sigma/ktld_t1053_005_scheduled_task.yml` | T1053.005 | G4 | 4688 / 4698 | Scheduled-task persistence → not_detected |
-| `sigma/ktld_t1003_001_lsass_memory_access.yml` | T1003.001 | G3 | Sysmon 10 / 4656 | LSASS dump → not_detected (**misses RTP + cloud + ASR, all confirmed**; primary gap-filler) |
-| `sigma/ktld_t1140_deobfuscate_decode.yml` | T1140 | G5 | **PowerShell 4104** | Decode-then-execute → not_detected (**was uncovered**) |
-| `sigma/ktld_t1555_credentials_from_password_stores.yml` | T1555 | G3 | **4688 (cmdline)** | Credential-store access → not_detected (**was uncovered**) |
+| `sigma/ktld_t1218_010_regsvr32_lolbin.yml` | T1218.010 | G5 | 4688 / Sysmon 1 | LOLBin proxy-exec → **detected** (1st-encounter file catch) → **defence-in-depth** (fires every time) |
+| `sigma/ktld_t1059_003_windows_command_shell.yml` | T1059.003 | G1 | 4688 / Sysmon 1 | cmd.exe execution → not_detected (gap) |
+| `sigma/ktld_t1547_001_registry_run_key.yml` | T1547.001 | G4 | 4657 / Sysmon 13 | Run-key persistence → not_detected (gap) |
+| `sigma/ktld_t1053_005_scheduled_task.yml` | T1053.005 | G4 | 4688 / 4698 | Scheduled-task persistence → not_detected (gap) |
+| `sigma/ktld_t1003_001_lsass_memory_access.yml` | T1003.001 | G3 | Sysmon 10 / 4656 | LSASS dump → **detected** (behaviour monitor) → **defence-in-depth** (method-independent) |
+| `sigma/ktld_t1140_deobfuscate_decode.yml` | T1140 | G5 | **PowerShell 4104** | Decode-then-execute → not_detected (gap) |
+| `sigma/ktld_t1555_credentials_from_password_stores.yml` | T1555 | G3 | **4688 (cmdline)** | Credential-store access → **detected** (AMSI) → **defence-in-depth** (survives AMSI bypass) |
 | `sigma/ktld_t1543_003_service_install.yml` | T1543.003 | — | **System 7045** | Coverage extension, *not* a measured run_id (see below) |
 | `sigma/ktld_asr_audit_not_enforced.yml` | T1562.001 (ASR) | — | **Defender 1122** | ASR matched but in audit mode → attack observed, not stopped |
 
-**All 9 measured Axis-B gaps now have a rule** (was 7/9). `tests/test_sigma_rules.py` asserts this,
-so the claim cannot silently rot.
+**All 6 measured Axis-B gaps have a rule**, and three more are **defence-in-depth** for the
+narrowly-caught techniques (T1003.001, T1555, T1218.010). `tests/test_sigma_rules.py` asserts the
+measured techniques are covered, so the claim cannot silently rot.
 
 ### Deliberately not covered
 - **T1543.003** is in the table as a *coverage extension*, not a gap-filler: it was **not** one of
@@ -83,8 +85,11 @@ so the claim cannot silently rot.
 | Measured | State | Covered by Defender? |
 |---|---|---|
 | Axis A v0 / v2 (raw sample on disk) | detected (static) | yes |
-| Axis B T1059.001 (PowerShell) | detected (runtime/AMSI) | yes |
-| Everything else measured so far | not_detected | **supplementary rules above** |
+| Axis B T1059.001 / T1555 (AMSI) | detected (runtime/AMSI) | yes |
+| Axis B T1003.001 (LSASS, behaviour monitor) | detected (runtime) | yes |
+| Axis B T1218.010 (Regsvr32 .sct) | detected (file, 1st encounter) | yes (narrow) |
+| Axis B T1562.001 (disable Defender) | blocked (Tamper) | yes |
+| The six remaining Axis-B techniques + Axis A v1/v3 | not_detected | **supplementary rules above** |
 
 ## Validation status
 
@@ -105,5 +110,6 @@ elevated and re-running the scan after a period of normal use is what closes tha
 1. Elevated run of `vm\enable_telemetry.ps1 -Apply -RegistrySacl`, then `rules\sigma_fp_scan.py`
    over several days of normal use, to put a real corpus behind the remaining nine rules.
 2. Lift `experimental` on the rules whose FP denominator is large enough to justify it.
-3. T1003.001 remains dependent on Sysmon EID 10 or an enforced ASR rule — revisit if Sysmon can be
-   installed on a working VM image.
+3. The T1003.001 / T1218.010 defence-in-depth rules benefit from Sysmon EID 10 (LSASS access) and
+   richer process telemetry — revisit once Sysmon can be installed on a working VM image.
+4. Re-run the cloud-ON and ASR spot-checks (invalidated by the trigger bug) against the six verified gaps.

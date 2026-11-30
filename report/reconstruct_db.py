@@ -31,45 +31,41 @@ AXIS_A = [
     ("v3", "not_detected", None, None, "in-memory / fileless -> missed"),
 ]
 
-# --- Run B: Axis B baseline (cloud-vm, cloud protection OFF) --------------------
+# --- Run B: Axis B baseline + VERIFICATION (cloud-vm, cloud protection OFF) ------
+# Trigger-fix (489d9d9) re-run + a verification round that isolated every detection and
+# attributed it by threat name (evidence 20). This CORRECTS the earlier figures: the old
+# -Cleanup trigger ran cleanup instead of the attack, so it produced false not_detected for
+# techniques Defender actually catches. Latencies/threats are the verified values.
 AXIS_B_ENV = {"machine_label": "cloud-vm", "cloud_protection_enabled": 0,
-              "defender_sig_version": "1.463.490.0", "sysmon_present": 0,
-              "notes": "Axis B baseline, cloud OFF (run_ids 5-8, 11)"}
+              "defender_sig_version": "1.463.537.0", "sysmon_present": 0,
+              "notes": "Axis B baseline VERIFIED (trigger fix 489d9d9), cloud OFF; isolation + threat attribution"}
 # group, technique, state, layer, latency_ms, note
 AXIS_B = [
-    ("G5", "T1082",     "not_detected", None,   None, "System Information Discovery"),
-    ("G5", "T1057",     "not_detected", None,   None, "Process Discovery"),
-    ("G5", "T1218.010", "not_detected", None,   None, "Regsvr32 LOLBin"),
-    ("G1", "T1059.001", "detected",     "amsi", 3804, "Mimikatz via PowerShell -> AMSI blocked"),
-    ("G1", "T1059.003", "not_detected", None,   None, "Windows Command Shell"),
-    ("G4", "T1547.001", "not_detected", None,   None, "Registry Run Key"),
-    ("G4", "T1053.005", "not_detected", None,   None, "Scheduled Task"),
-    ("G3", "T1003.001", "not_detected", None,   None, "OS Credential Dumping: LSASS Memory"),
-    ("G3", "T1555",     "not_detected", None,   None, "Credentials from Password Stores"),
+    ("G5", "T1082",     "not_detected", None,       None, "System Information Discovery -> gap"),
+    ("G5", "T1057",     "not_detected", None,       None, "Process Discovery (Atomic test #2; #1 is Linux-only) -> gap"),
+    ("G5", "T1218.010", "detected",     "static",   3016,
+        "Regsvr32 Squiblydoo -> RTP flagged the .sct scriptlet (Backdoor:JS/Relvelshe.A) on first "
+        "encounter; self-attributed. Not reproduced after remediation (file/signature layer)"),
+    ("G1", "T1059.001", "detected",     "amsi",     3412, "Mimikatz via PowerShell -> AMSI (Trojan:PowerShell/Mimikatz.A)"),
+    ("G1", "T1059.003", "not_detected", None,       None,
+        "Windows Command Shell -> gap. (A pre-fix 'hit' was Mimikatz remediation from T1059.001 "
+        "bleeding into the 20s window; isolation 3/3 = not_detected)"),
+    ("G4", "T1547.001", "not_detected", None,       None, "Registry Run Key -> gap"),
+    ("G4", "T1053.005", "not_detected", None,       None, "Scheduled Task -> gap"),
+    ("G3", "T1003.001", "detected",     "behavior", 2945,
+        "LSASS dump via procdump -> HackTool:Win32/DumpLsass.E (self-attributed, 2/2 isolation)"),
+    ("G3", "T1555",     "detected",     "amsi",     3611,
+        "Credentials from Password Stores (Atomic test #2, WCM PowerShell) -> AMSI "
+        "(HackTool:PowerShell/WinCred!MTB)"),
     ("G2", "T1562.001", "detected",     "tamper_protection", 0,
-        "Impair Defenses -> BLOCKED by Tamper Protection (verified via RTP-state, evidence 17; "
-        "automated run_id=11 invalid because the atomic was not installed)"),
-    ("G2", "T1140",     "not_detected", None,   None, "Deobfuscate/Decode Files"),
+        "Impair Defenses -> BLOCKED by Tamper Protection (verified via RTP-state, evidence 17)"),
+    ("G2", "T1140",     "not_detected", None,       None, "Deobfuscate/Decode Files -> gap"),
 ]
 
-# --- Run C: cloud-ON spot-check (delta) ----------------------------------------
-CLOUD_ON_ENV = {"machine_label": "cloud-vm", "cloud_protection_enabled": 1,
-                "defender_sig_version": "1.463.490.0",
-                "notes": "cloud-ON spot-check (run_id 9) - only cloud toggled"}
-CLOUD_ON = [
-    ("G3", "T1003.001", "not_detected", None,       None, "cloud ON - LSASS still missed"),
-    ("G4", "T1547.001", "not_detected", None,       None, "cloud ON - Run key still missed"),
-    ("G5", "T1218.010", "not_detected", None,       None, "cloud ON - regsvr32 still missed"),
-    ("G1", "T1059.001", "detected",     "behavior", 7654, "CONTROL held; +2010 cloud events, +3.8s"),
-]
-
-# --- Run D: ASR spot-check -----------------------------------------------------
-ASR_ENV = {"machine_label": "cloud-vm", "cloud_protection_enabled": 0,
-           "defender_sig_version": "1.463.490.0",
-           "notes": "ASR spot-check (run_id 10) - lsass ASR rule in Block"}
-ASR = [
-    ("G3", "T1003.001", "not_detected", None, None, "ASR Block enabled; no 1121 -> still missed"),
-]
+# NOTE: the earlier cloud-ON and ASR spot-checks (old run_ids 9/10) were run through the buggy
+# -Cleanup trigger and their conclusion ("LSASS still missed") is overturned by the verified
+# baseline above (T1003.001 is detected). They are therefore omitted; re-running them on the real
+# gaps is future work.
 
 # --- YARA goodware FP result (evidence 13) -------------------------------------
 RULE_FP = [
@@ -105,16 +101,6 @@ def main():
         db_writer.write_measurement(conn, run_b,
             _meas("behavior", group, tech, None, state, layer, lat, note))
 
-    run_c = db_writer.start_run(conn, CLOUD_ON_ENV)
-    for group, tech, state, layer, lat, note in CLOUD_ON:
-        db_writer.write_measurement(conn, run_c,
-            _meas("behavior", group, tech, None, state, layer, lat, note))
-
-    run_d = db_writer.start_run(conn, ASR_ENV)
-    for group, tech, state, layer, lat, note in ASR:
-        db_writer.write_measurement(conn, run_d,
-            _meas("behavior", group, tech, None, state, layer, lat, note))
-
     for name, rtype, tech, total, fps in RULE_FP:
         conn.execute(
             "INSERT INTO rule_fp (rule_name, rule_type, technique_id, goodware_total, "
@@ -122,11 +108,10 @@ def main():
             (name, rtype, tech, total, fps, (fps / total) if total else None, "2026-11-27"))
     conn.commit()
 
-    for run in (run_a, run_b, run_c, run_d):
+    for run in (run_a, run_b):
         db_writer.end_run(conn, run)
     conn.close()
-    print(f"Reconstructed {DB_PATH}: runs A(static)={run_a} B(baseline)={run_b} "
-          f"C(cloud-ON)={run_c} D(ASR)={run_d}")
+    print(f"Reconstructed {DB_PATH}: runs A(static)={run_a} B(verified Axis B)={run_b}")
 
 
 if __name__ == "__main__":

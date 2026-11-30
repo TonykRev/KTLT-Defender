@@ -505,7 +505,7 @@ def render_overview(spec):
         size=11.5, color=ICE)
     rect(s, 9.25, 5.5, 3.2, 1.28, NAVY2, radius=True)
     txt(s, 9.52, 5.66, 2.8, 0.4, "Rules (M11)", size=16, color=WHITE, bold=True, font=HEAD)
-    txt(s, 9.52, 6.08, 2.8, 0.65, "2 YARA + 11 Sigma, 9/9 measured gaps",
+    txt(s, 9.52, 6.08, 2.8, 0.65, "2 YARA + 11 Sigma (6 gaps + defence-in-depth)",
         size=11.5, color=ICE)
 
     txt(s, 0.9, 6.94, 11.55, 0.35,
@@ -518,27 +518,29 @@ def render_stat(spec):
     s = slide(NAVY)
     txt(s, 0.7, 0.5, 11.9, 0.35, spec["kicker"].upper(), size=13, color=ICE, bold=True)
     txt(s, 0.7, 0.85, 11.9, 0.7, spec["title"], size=32, color=WHITE, bold=True, font=HEAD)
-    # native doughnut (editable chart): 2 detected / 9 missed
-    native_doughnut(s, 0.65, 1.95, 3.35, 3.35, 2, 9, "18.2%")
-    txt(s, 0.5, 5.35, 3.65, 0.35, "2 of 11 techniques · fidelity 1.0", size=12.5, color=ICE,
+    # native doughnut (editable chart): 5 detected / 6 missed
+    native_doughnut(s, 0.65, 1.95, 3.35, 3.35, 5, 6, "45.5%")
+    txt(s, 0.5, 5.35, 3.65, 0.35, "5 of 11 techniques · verified", size=12.5, color=ICE,
         align=PP_ALIGN.CENTER)
-    # two wins band
-    rect(s, 4.4, 1.95, 8.2, 1.62, NAVY2, radius=True)
-    txt(s, 4.72, 2.12, 7.7, 0.4, "Defender's 2 wins — two distinct runtime / self-defence layers",
-        size=14, bold=True, color=GREEN)
-    txt(s, 4.72, 2.62, 7.7, 0.9, [
-        ("T1059.001  (Mimikatz / PowerShell)  →  AMSI, ~3.8 s", {"size": 14.5, "color": WHITE}),
-        ("T1562.001  (disable Defender)  →  Tamper Protection (state-verified)", {"size": 14.5, "color": WHITE}),
+    # wins band (4 layers)
+    rect(s, 4.4, 1.95, 8.2, 1.98, NAVY2, radius=True)
+    txt(s, 4.72, 2.08, 7.7, 0.4, "Defender's 5 wins — AMSI, behaviour monitoring, file signature & Tamper",
+        size=13.5, bold=True, color=GREEN)
+    txt(s, 4.72, 2.54, 7.7, 1.3, [
+        ("T1059.001 Mimikatz → AMSI ~3.4 s   ·   T1555 WCM dump → AMSI ~3.6 s", {"size": 12.5, "color": WHITE}),
+        ("T1003.001 LSASS dump → behaviour monitor ~2.9 s", {"size": 12.5, "color": WHITE}),
+        ("T1218.010 Regsvr32 .sct → file signature (1st encounter)", {"size": 12.5, "color": WHITE}),
+        ("T1562.001 disable Defender → Tamper Protection (state-verified)", {"size": 12.5, "color": WHITE}),
     ], sp=4)
     # per-technique coverage strip
-    txt(s, 4.4, 3.85, 8.2, 0.35, "Per-technique coverage — 2 detected, 9 missed (across the kill chain)",
+    txt(s, 4.4, 4.18, 8.2, 0.35, "Per-technique coverage — 5 detected, 6 missed (across the kill chain)",
         size=13, bold=True, color=AMBER)
-    cells = [("59.001", True), ("62.001", True), ("1082", False), ("1057", False), ("1218", False),
-             ("59.003", False), ("1547", False), ("1053", False), ("1003", False), ("1555", False), ("1140", False)]
-    coverage_bar(s, 4.4, 4.35, 8.2, cells)
-    txt(s, 4.4, 5.35, 8.2, 0.7,
-        "Gaps hold under the cloud-ON and LSASS-ASR spot-checks — not a cloud-OFF config artefact.",
-        size=13.5, italic=True, color=ICE)
+    cells = [("59.001", True), ("62.001", True), ("1082", False), ("1057", False), ("1218", True),
+             ("59.003", False), ("1547", False), ("1053", False), ("1003", True), ("1555", True), ("1140", False)]
+    coverage_bar(s, 4.4, 4.62, 8.2, cells)
+    txt(s, 4.4, 5.55, 8.2, 0.7,
+        "Verified after the trigger-bug fix: each detection re-run in isolation & matched to its own threat.",
+        size=13, italic=True, color=ICE)
     notes(s, spec.get("notes"))
 
 
@@ -661,7 +663,7 @@ S = {
     "Attack Surface Reduction (ASR) [OFF by default] — policy rules blocking abuse classes",
     "Tamper Protection [ON] — Defender's self-defence against impair-defenses",
     "Cloud-delivered protection [OFF for baseline] — online reputation / ML verdicts"],
-    "notes":"Defender is not one scanner but a stack of seven cooperating layers, each inspecting something different: bytes at rest, bytes on access, script content in memory, behaviour, policy classes, the product's own integrity, and the cloud. The baseline ran a near-default consumer config — signature, RTP, AMSI, behaviour and Tamper ON; cloud OFF; ASR off by default. That is why the two wins are AMSI and Tamper, not signature, and why ASR had to be spot-checked separately."},
+    "notes":"Defender is not one scanner but a stack of seven cooperating layers, each inspecting something different: bytes at rest, bytes on access, script content in memory, behaviour, policy classes, the product's own integrity, and the cloud. The baseline ran a near-default consumer config — signature, RTP, AMSI, behaviour and Tamper ON; cloud OFF; ASR off by default. That is why the behavioural catches come from AMSI, behaviour monitoring and a first-encounter file signature, plus Tamper Protection guarding the product's own integrity."},
 
  5: {"n":5,"title":"Three contributions","kicker":"Objectives","layout":"cards","body":[
     "The tool",
@@ -671,9 +673,9 @@ S = {
     "The validated picture",
     "  Real coverage on an isolated Azure Windows 11 VM",
     "  Which forms and techniques are caught, at which layer, how fast",
-    "  Axis A: raw on-disk caught, obfuscated + fileless missed; Axis B 2/11 = 18.2%",
+    "  Axis A: raw on-disk caught, obfuscated + fileless missed; Axis B 5/11 = 45.5%",
     "The rule set",
-    "  2 YARA + 11 Sigma tied to the exact measured gaps — 9/9 covered",
+    "  2 YARA + 11 Sigma — 6 measured gaps filled + defence-in-depth for 3 narrow catches",
     "  False-positive study: 0 across 12,450 goodware files",
     "  Mitigation map links each gap to its Defender layer and remedy"],
     "notes":"The project delivers three things: the measurement tool (a reproducible harness with four-state verdicts, event-log evidence, and a fidelity gate); a validated empirical picture of what Defender actually caught on an isolated VM, attributed by layer and latency; and a supplementary rule set of two YARA and eleven Sigma rules that closes every gap we measured, with a zero-false-positive study on the YARA side and a mitigation map."},
@@ -710,7 +712,7 @@ S = {
     "notes":"Every trial resolves to exactly one of four states, and db_writer refuses to store anything else. The crucial pair is detected versus not_detected: a not_detected is only earned once we can prove the stimulus actually reached Defender. Fidelity, built from four boolean conditions, is the gate that certifies a trial was well-formed; below 0.5 we discard the result. Both scoring rules were forced on us by real data, and they keep honest gaps from being buried as errors."},
 
  9: {"n":9,"title":"Architecture: three blocks, one loop","kicker":"System","layout":"architecture","body":[],
-    "notes":"The tool is three cooperating blocks over one repeatable loop. Blocks one and two produce the stimulus — the payload variants and the behavioural atomics — while block three, the measurement station, runs every trial through the same seven-stage pipeline and writes the verdict to SQLite. Because each stage is deterministic and logged, any single measurement can be reconstructed from its row. It is plain Python 3.12 with only pyyaml added, and 61 unit tests cover the scorer, fidelity and orchestrator."},
+    "notes":"The tool is three cooperating blocks over one repeatable loop. Blocks one and two produce the stimulus — the payload variants and the behavioural atomics — while block three, the measurement station, runs every trial through the same seven-stage pipeline and writes the verdict to SQLite. Because each stage is deterministic and logged, any single measurement can be reconstructed from its row. It is plain Python 3.12 with only pyyaml added, and 93 unit tests cover the scorer, fidelity and orchestrator."},
 
  10: {"n":10,"title":"Evidence and traceability","kicker":"Evidence","layout":"two-panel","body":[
     "Defender Operational log — event IDs the scorer reads",
@@ -762,49 +764,49 @@ S = {
     "callout":["Why it matters","v2 proves the bytes are in the signature set —","so v1/v3 are evasions of a single mechanism,","not a harder detection problem."],
     "notes":"Here I interpret the Axis A table rather than just report it. The malicious logic is constant across all four variants — what changes is purely the form presented to the engine. v2 acts as a built-in control: it decodes to disk and is immediately detected, proving the bytes themselves are known to the signature set. So v1 and v3 are not harder malware — they are the same sample routed around a single mechanism, on-disk signature matching. That is precisely why we wrote two YARA rules: one for the encoded-on-disk form and one for the fileless loader."},
 
- 15: {"n":15,"title":"Defender stopped 2, missed 9","kicker":"Results · Axis B","layout":"stat","body":[],
-    "notes":"The headline of the whole study. Across eleven ATT&CK techniques — Atomic test #1 of each — Defender detected two and missed nine, an 18.2% detection rate on the behaviour axis. The two it caught came from two different layers, neither signature: AMSI caught the Mimikatz PowerShell in about 3.8 seconds, and Tamper Protection blocked the attempt to disable Defender. The nine it missed span discovery, LOLBins, persistence, credential access and deobfuscation — and every one survived our cloud-ON and ASR spot-checks, so they are genuine coverage gaps, not an artefact of cloud being off."},
+ 15: {"n":15,"title":"Defender stopped 5, missed 6","kicker":"Results · Axis B","layout":"stat","body":[],
+    "notes":"The headline of the whole study, and a corrected one. Across eleven ATT&CK techniques Defender stopped five and missed six — a 45.5% detection rate on the behaviour axis. This figure replaces a provisional 18.2%: a trigger-orchestration bug had been running each atomic's cleanup instead of the attack, so techniques Defender actually catches were recorded as missed. After the fix, the axis was re-run and every detection re-verified in isolation and matched to its own threat name — which confirmed three corrected detections (LSASS dumping, the Windows Credential Manager dump, the Regsvr32 scriptlet) and removed one false positive where a trailing Mimikatz remediation had bled into the cmd window. The five wins span four layers: AMSI on the Mimikatz PowerShell and the WCM dump, behaviour monitoring on the LSASS dump, a first-encounter file signature on the Regsvr32 scriptlet, and Tamper Protection blocking the disable attempt. The six remaining gaps span discovery, command-shell execution, persistence and deobfuscation."},
 
- 16: {"n":16,"title":"The two wins, two layers","kicker":"Results · Axis B","layout":"twowins","body":[
-    "T1059.001 — Mimikatz via PowerShell",
-    "  Blocked by AMSI at runtime in ~3.8 s (script-content scanning).",
-    "  Events 1116 + 1117; the atomic itself failed with 'Access is denied'.",
-    "T1562.001 — disable Defender (Impair Defenses)",
-    "  Blocked by Tamper Protection, Defender's self-defence layer.",
-    "  Scored by direct RTP-state check (reset.ps1 5013 noise confounds the event window).",
-    "  Verified: RTP never dropped; the block landed at trigger time."],
-    "callout":["Neither win is a signature catch — both are behaviour / self-defence: AMSI (script content) and Tamper Protection (config integrity)."],
-    "notes":"The two wins come from genuinely different layers. T1059.001: AMSI caught the Mimikatz script at execution time, ~3.8 s, logging events 1116 and 1117, and the atomic died with access-denied — runtime script-content scanning, not a file signature. T1562.001, the attempt to disable Defender: Tamper Protection blocked it. We scored this one by directly verifying the RTP state rather than through the event-window pipeline, because our own reset script toggles RTP and emits 5013 events inside the collection window, which would confound event scoring. Direct verification showed RTP never dropped, the 5013 block landed at the trigger time, and no 5007/5001 config-change events fired. Both wins are behavioural/self-defence, not signature."},
+ 16: {"n":16,"title":"The five wins, four layers","kicker":"Results · Axis B","layout":"content","body":[
+    "AMSI (runtime script content):",
+    "  T1059.001 Mimikatz / PowerShell → ~3.4 s; T1555 Windows Credential Manager dump → ~3.6 s.",
+    "Behaviour monitoring:",
+    "  T1003.001 LSASS dump via procdump → HackTool:Win32/DumpLsass.E, ~2.9 s (2/2 in isolation).",
+    "File signature (real-time):",
+    "  T1218.010 Regsvr32 .sct scriptlet → Backdoor:JS/Relvelshe.A (first encounter only).",
+    "Tamper Protection (self-defence):",
+    "  T1562.001 disable Defender → blocked; scored by a direct RTP-state check."],
+    "callout":["Four distinct layers. Only the Regsvr32 catch is a signature; the rest are runtime or self-defence — and each detection is attributed to its own threat name."],
+    "notes":"The five wins come from four genuinely different layers. AMSI caught two at script-execution time: the Mimikatz PowerShell in about 3.4 seconds and the Windows Credential Manager dump in about 3.6, both runtime content scanning rather than file signatures. Behaviour monitoring caught the procdump-based LSASS dump as HackTool DumpLsass — the detection names procdump and the lsass dump file, and it reproduced in two of two isolation runs. The Regsvr32 scriptlet was caught by a real-time file-signature match on its own .sct file, but only on first encounter: once remediated it does not re-fire, so we report it detected with that caveat. Finally Tamper Protection blocked the attempt to disable Defender, which we scored by directly verifying the RTP state because our own reset script emits 5013 noise in the event window. Crucially, every one of these was confirmed by matching the detection event to the technique's own threat name, which is how we caught and removed a contamination false positive on cmd.exe."},
 
- 17: {"n":17,"title":"The 9 gaps span the kill chain","kicker":"Results · Axis B","layout":"killchain","body":[
+ 17: {"n":17,"title":"The 6 gaps span the kill chain","kicker":"Results · Axis B","layout":"killchain","body":[
     "Discovery - T1082, T1057: host and process recon runs unseen, scoping later stages.",
-    "Execution / LOLBin - T1218.010 Regsvr32, T1059.003 cmd: signed binaries ride on trust.",
+    "Execution - T1059.003 cmd: the Windows command shell rides on trust.",
     "Persistence - T1547.001 Run Key, T1053.005 Scheduled Task: footholds survive reboot undetected.",
-    "Credential Access - T1003.001 LSASS, T1555 password stores: secrets harvested silently.",
     "Defense Evasion - T1140 Deobfuscate/Decode: payloads unpacked with no alarm raised."],
-    "notes":"The nine gaps cover the full behavioural spectrum, which is what makes them concerning. Discovery: both system and process enumeration ran with no detection. Execution via signed LOLBins: Regsvr32 and cmd both passed, because the binaries are trusted. Persistence: the Run Key and the Scheduled Task both installed cleanly, so a foothold survives reboot. Credential access: LSASS dumping and password-store theft both went unseen — and even the dedicated LSASS ASR rule missed it in our spot-check. Deobfuscation, T1140, unpacked with no alarm. Each of the nine now maps to a supplementary Sigma rule — T1555 and T1140 were the last two, closed by widening the telemetry the rules read."},
+    "notes":"The six verified gaps still cover much of the behavioural spectrum. Discovery: both system and process enumeration ran with no detection. Execution: the Windows command shell passed. Persistence: the Run Key and the Scheduled Task both installed cleanly, so a foothold survives reboot. Deobfuscation, T1140, unpacked with no alarm. Note what is no longer here: LSASS dumping, the password-store dump and the Regsvr32 scriptlet all turned out to be detected once the trigger bug was fixed, so they left the gap list — that correction is the whole reason the headline moved from nine gaps to six. Each of the six remaining gaps maps to a supplementary Sigma rule, and three further rules provide defence-in-depth for the narrowly-caught techniques."},
 
- 18: {"n":18,"title":"The gaps are real","kicker":"Validity","layout":"table","body":[
-    "Objection tested: are the 9 misses just a cloud-OFF or ASR-OFF artefact?",
-    "One variable changed per spot-check; Defender build pinned (AMEngine 1.1.26100.4, sig 1.463.490.0)."],
-    "table_headers":["Technique","Baseline","Cloud-ON (run 9)","ASR Block (run 10)"],
-    "table_rows":[["T1003.001 LSASS dump","not_detected","not_detected","not_detected (no 1121)"],
-                  ["T1547.001 Run Key","not_detected","not_detected","not tested"],
-                  ["T1218.010 Regsvr32","not_detected","not_detected","not tested"],
-                  ["T1059.001 (control)","DETECTED","DETECTED (+2010 x3)","not tested"]],
-    "callout":["Cloud-ON delta: 0 / 3 flipped","Control fired 2010 x3 → cloud genuinely live","ASR Block still missed LSASS (no 1121)","Gaps = a product property, not a config artefact"],
-    "notes":"The committee's first question will be whether we rigged the baseline by leaving cloud off. We answer directly: in run 9 we toggled only cloud protection and re-measured three gaps plus a control. The delta was zero of three, and the control T1059.001 stayed detected and fired three event-2010 cloud lookups, proving the cloud path was active. Run 10 then enabled only the LSASS ASR rule in Block mode, and LSASS dumping still went undetected with no 1121 event. The gaps survive the strongest cheap attempts to explain them away."},
+ 18: {"n":18,"title":"Verifying the re-run","kicker":"Validity","layout":"table","body":[
+    "After the trigger-bug fix, every detection was re-run in isolation and matched to its own threat name.",
+    "That caught a contamination false positive — a 'cmd' hit was really the prior Mimikatz test's remediation."],
+    "table_headers":["Technique","Verdict","Threat / artefact (self-attributed)"],
+    "table_rows":[["T1003.001 LSASS dump","detected (2/2)","HackTool:Win32/DumpLsass.E — procdump → lsass_dump.dmp"],
+                  ["T1555 WCM dump","detected","HackTool:PowerShell/WinCred!MTB (AMSI)"],
+                  ["T1218.010 Regsvr32","detected (1st)","Backdoor:JS/Relvelshe.A — its own RegSvr32.sct"],
+                  ["T1059.003 cmd","not_detected","'hit' was T1059.001 Mimikatz remediation bleeding in"]],
+    "callout":["Scorer credits any in-window 1116/1117","So each detection is matched to its own threat name","3 false gaps → detections; 1 false detection → gap","Inconclusive T1057/T1555 were wrong test #s (fixed to #2)"],
+    "notes":"Re-running raised a second question: the scorer credits a detection whenever a Defender event lands in the technique's window, but it does not check that the event names the technique's own artefact. Back-to-back that is unsafe — Defender's remediation of one technique emits a trailing event that can fall in the next technique's window. That is exactly what happened: a first-pass re-run credited cmd.exe with a detection whose event actually named Mimikatz on PowerShell, the remediation of the preceding test. So we re-ran every detection in isolation and matched it to its own threat name. LSASS, the credential-manager dump and the Regsvr32 scriptlet are genuine, self-attributed detections; cmd is a genuine gap. Two techniques that had come back inconclusive turned out to use the wrong Atomic test number — test one of process discovery is Linux-only and test one of password stores needs Word — so we used test two for both."},
 
- 19: {"n":19,"title":"Three bugs found on real data","kicker":"Rigor","layout":"content","body":[
-    "Running on real telemetry — not just reasoning — surfaced three scoring defects, each fixed:",
-    "  Layer-by-axis: a behaviour-axis catch is a runtime/AMSI detection, never a static file scan.",
-    "  Block = detection: a Defender block with in-window events scores detected; detections outrank the gates.",
-    "  No false 'ran': a missing atomic made Invoke-AtomicTest exit 0 while printing an error on stdout.",
-    "  Fix: the runner now requires the 'Executing test' marker and rejects 'does not exist'.",
-    "Install-check: 10/11 atomics installed; only T1562.001 was missing (its run_id 11 is now corrected).",
-    "Every other measurement used an installed atomic and stands; 61 unit tests pass."],
-    "callout":["Net effect","A non-run now scores inconclusive / error — never a false not_detected."],
-    "notes":"This slide is about measurement integrity. Three bugs only showed up once we scored real telemetry. The most consequential was the false-ran bug: the T1562.001 atomic was never installed, Invoke-AtomicTest exited zero while printing that the file did not exist, and the old runner counted that as a real not_detected. Requiring the Executing-test marker fixed it, and an install-check across all eleven IDs confirmed only that one run was invalid, so every other verdict holds. The hardened tool passes all 61 unit tests."},
+ 19: {"n":19,"title":"Bugs found — and fixed","kicker":"Rigor","layout":"content","body":[
+    "The headline moved because the pipeline was corrected on real data, not trusted on faith:",
+    "  Trigger bug (the big one): the axis ran 'Invoke-AtomicTest -Cleanup' — cleanup, not the attack.",
+    "    Fix: run the attack, then a separate cleanup pass. Re-run → 18.2% became 45.5%.",
+    "  Layer-by-axis: a behaviour-axis catch is a runtime detection, never a static file scan.",
+    "  Block = detection: a Defender block with in-window events scores detected, not error.",
+    "  No false 'ran': a missing atomic exits 0 without 'Executing test' → inconclusive, not not_detected.",
+    "Then each detection was re-verified in isolation by threat name; 93 unit tests pass."],
+    "callout":["Net effect","Corrected and verified figures — no false gaps, no window contamination."],
+    "notes":"This slide is measurement integrity in one place. The most consequential defect was the trigger bug: the behaviour axis called Invoke-AtomicTest with the cleanup switch, which runs an atomic's teardown instead of its attack — so the automated axis detonated nothing, and techniques Defender catches were logged as missed. Fixing it and re-running is what moved the headline from eighteen to forty-five percent. Three further fixes hardened the scorer: attributing the detection layer by axis, scoring an evidenced Defender block as a detection, and refusing to count a non-run — an uninstalled atomic that exits zero without the Executing-test marker — as a run. Finally, because the scorer credits any in-window event, we re-verified every detection in isolation and matched it to its own threat name. The hardened tool passes ninety-three unit tests."},
 
  21: {"n":21,"title":"YARA closes the payload gaps","kicker":"Rule set","layout":"yara","body":[
     "Two rules — one per Axis A gap the signature engine missed",
@@ -816,48 +818,47 @@ S = {
     "notes":"Defender caught the raw sample on disk but missed the two payload forms that matter: trivial obfuscation and fileless loading. We wrote exactly two YARA rules, one per measured gap, following a minimalism principle — a supplementary rule only where Defender was shown to fail. The fileless v3 is caught by its on-disk loader, which is the pragmatic hook. The rule files embed only the already-obfuscated blob so the repository never trips an AV scan. These are our strongest-validated rules: five of five true positives and zero false positives over 12,450 real goodware files."},
 
  22: {"n":22,"title":"Sigma closes the behaviour gaps","kicker":"Rule set","layout":"two-panel","body":[
-    "Eleven Sigma rules — all 9 measured gaps covered (was 7 of 9)",
-    "  T1082, T1057 discovery · T1218.010 Regsvr32, T1059.003 cmd (process creation)",
-    "  T1547.001 Run Key (registry) · T1053.005 Scheduled Task",
-    "  T1003.001 LSASS → Sysmon EID 10 or Security 4656 — the primary gap-filler",
-    "  T1140 → PowerShell 4104 script text · T1555 → 4688 command line — the last two gaps",
+    "Eleven Sigma rules — 6 fill the measured gaps, 3 add defence-in-depth, 2 extend coverage",
+    "  Gaps: T1082, T1057 discovery · T1059.003 cmd · T1547.001 / T1053.005 persistence · T1140 decode",
+    "  Defence-in-depth (narrow Defender catch): T1003.001 LSASS EID 10 · T1555 4688 · T1218.010 .sct",
+    "  Reach beyond process telemetry: T1140 → PowerShell 4104 content · T1555 → 4688 command line",
     "  Plus System 7045 service install and Defender 1122 'ASR matched but not enforced'"],
     "callout":["11 / 11 logic-validated","11 / 11 reachable from native channels — no Sysmon needed","Live FP study UNBLOCKED: 0 false positives","but only 2 / 11 rules had a corpus (tier-1 needs admin)","evidence 19"],
-    "notes":"For the behavioural gaps we now have eleven Sigma rules, each traceable to the run_id that documented the gap. The LSASS rule is the headline one: because RTP, cloud, and the dedicated ASR rule all missed T1003.001, a process-access rule is the only remaining control in this configuration. The important change since the first draft is not the number of rules but the telemetry underneath them. The rules were blocked by Sysmon being unavailable on the VM — but a Sigma backend does not actually need Sysmon, it maps the rule taxonomy onto whatever channel the SIEM holds, so we wrote that mapping for native Windows channels. That did two things. It closed the last two gaps: T1140 needs script content, which only PowerShell 4104 carries, and T1555 needs command lines, which Security 4688 carries. And it made a live false-positive study possible for the first time — zero false positives, though honestly only two of the eleven rules had a corpus on a non-elevated host, so the other nine are reported as not tested rather than clean."},
+    "notes":"For the behavioural gaps we now have eleven Sigma rules. Six fill the verified gaps, three add defence-in-depth where Defender's catch is narrow — the LSASS catch is one dumping method, the AMSI catches can be bypassed, and the Regsvr32 file catch does not re-fire after remediation — and two extend coverage. The important change since the first draft is the telemetry underneath them. The rules were blocked by Sysmon being unavailable on the VM — but a Sigma backend does not actually need Sysmon, it maps the rule taxonomy onto whatever channel the SIEM holds, so we wrote that mapping for native Windows channels. That let the rules reach detections process-creation telemetry cannot: T1140 needs script content, which only PowerShell 4104 carries, and T1555 needs command lines, which Security 4688 carries. And it made a live false-positive study possible for the first time — zero false positives, though honestly only two of the eleven rules had a corpus on a non-elevated host, so the other nine are reported as not tested rather than clean."},
 
  23: {"n":23,"title":"Technique → layer → fix","kicker":"Mitigation","layout":"table","body":[
-    "Two confirmed wins across two layers; every measured gap now maps to a supplementary control."],
+    "Five confirmed wins across four layers; every measured gap maps to a supplementary control."],
     "table_headers":["Technique","Verdict","Defender layer","Fix / supplementary rule"],
-    "table_rows":[["T1059.001 PowerShell (Mimikatz)","detected","AMSI (~3.8 s)","Covered — keep AMSI on"],
+    "table_rows":[["T1059.001 Mimikatz · T1555 WCM dump","detected","AMSI (~3.4–3.6 s)","Covered — Sigma defence-in-depth"],
+                  ["T1003.001 LSASS dump","detected","behaviour monitor","LSASS Sigma (EID 10) defence-in-depth"],
+                  ["T1218.010 Regsvr32 scriptlet","detected (1st)","file signature","Sigma + WDAC / AppLocker"],
                   ["T1562.001 Impair Defenses","detected","Tamper Protection","Covered — keep Tamper on"],
-                  ["T1003.001 LSASS dump","not_detected","none (ASR missed)","LSASS Sigma (EID 10) + ASR defence-in-depth"],
-                  ["T1547.001 / T1053.005 persistence","not_detected","none","Sigma + registry / task auditing"],
-                  ["T1218.010 / T1059.003 LOLBins","not_detected","none","Sigma + WDAC / AppLocker"],
-                  ["Axis A v1 / v3 payloads","not_detected","none (signature)","2 YARA rules (encoded + loader)"],
-                  ["T1555 / T1140 (stores, deobfuscation)","not_detected","none","Sigma on 4688 cmdline + PowerShell 4104"]],
-    "callout":["Minimalism: a rule only where Defender was measured to fail","2 YARA + 11 Sigma — 9/9 measured gaps covered","Widening telemetry closed the last two gaps"],
-    "notes":"The actionable synthesis: for each measured technique, which Defender layer stopped it, and if none did, what we recommend. The two wins come from two different layers — AMSI on the script buffer and Tamper Protection on Defender's own config — and the advice is to keep them on. For LSASS we pair the Sigma rule with the ASR rule as defence-in-depth. Persistence and LOLBin gaps need native auditing and application control. The two payload gaps are closed by the YARA rules. T1555 and T1140 were the last two uncovered gaps, and they were closed by widening the telemetry rather than by writing cleverer rules: command-line capture in Security 4688 makes credential-store access visible, and PowerShell 4104 carries script content that process-creation telemetry never does. Every row traces to a measured verdict."},
+                  ["T1082 · T1057 · T1059.003 gaps","not_detected","none","Sigma (discovery + cmd)"],
+                  ["T1547.001 · T1053.005 · T1140 gaps","not_detected","none","Sigma + registry / task / 4104 auditing"],
+                  ["Axis A v1 / v3 payloads","not_detected","none (signature)","2 YARA rules (encoded + loader)"]],
+    "callout":["Five wins across four layers","2 YARA + 11 Sigma — 6 gaps filled + defence-in-depth for 3","Every row traces to a verified verdict"],
+    "notes":"The actionable synthesis: for each measured technique, which Defender layer stopped it, and if none did, what we recommend. The five wins come from four layers — AMSI on the Mimikatz PowerShell and the credential-manager dump, behaviour monitoring on the LSASS dump, a first-encounter file signature on the Regsvr32 scriptlet, and Tamper Protection on Defender's own config — and the advice is to keep them on. Where Defender's catch is narrow we add a telemetry Sigma rule as defence-in-depth: an EID-10 rule on LSASS access that is method-independent, a 4688 rule on credential-store access that survives an AMSI bypass, and a behaviour rule on Regsvr32 that fires every time, not just on first encounter. The six real gaps — discovery, cmd, both persistence techniques, and deobfuscation — need native auditing and the matching Sigma rules; PowerShell 4104 carries the script content that process-creation telemetry never does. The two payload gaps are closed by the YARA rules. Every row traces to a verified verdict."},
 
  24: {"n":24,"title":"Read the results within these bounds","kicker":"Limitations","layout":"content","body":[
-    "Atomic test #1 only: a miss means this variant evaded Defender, not every variant of the technique.",
+    "One Atomic test per technique (test #1, or #2 for T1057/T1555): a miss means this variant evaded Defender.",
     "Default-ish consumer config: enterprise EDR, tuned ASR, and WDAC would likely catch more.",
     "Fidelity proves execution, not effect: the atomic ran and Defender could react — not that the effect landed.",
-    "Sysmon unavailable (image-level bug): no live-telemetry false-positive figure for the EID-10 Sigma rules.",
+    "Scorer credits any in-window event: threat-name self-attribution is manual here, not yet automated.",
     "EICAR is a benign proxy: measures the signature / fileless path, not real-malware heuristics or reputation."],
-    "callout":["Note","The ASR spot-check illustrates #1:","another LSASS atomic might well trip 1121."],
-    "notes":"We want the committee to see exactly how far these claims reach. Five caveats bound them. We ran only the first atomic per technique, so a miss is scoped to that implementation — the ASR result shows how much variant choice matters. The target is a near-default consumer box, not hardened enterprise. Fidelity confirms the stimulus was delivered, not that the full malicious effect landed. Sysmon never loaded, so the Sysmon-keyed Sigma rules have no live false-positive number. And the payload is EICAR, a faithful proxy for signature behaviour but not for heuristic or cloud-reputation responses. Within those bounds, the gaps are real."},
+    "callout":["Note","T1218.010 shows the flip side of #1:","a modified scriptlet, or a re-run after","remediation, might evade its file catch."],
+    "notes":"We want the committee to see exactly how far these claims reach. We ran one atomic per technique — test one, or test two for the two whose test one did not apply — so a verdict is scoped to that implementation, and T1218.010's non-reproducible catch shows how much the specific variant and the machine state matter. The target is a near-default consumer box, not hardened enterprise. Fidelity confirms the stimulus was delivered, not that the full malicious effect landed. The scorer credits any Defender event in the window, so we attributed each detection to its own threat name by hand — a manual step rather than an automated scorer check, and a clear next improvement. And the payload is EICAR, a faithful proxy for signature behaviour but not for heuristic or cloud-reputation responses. Within those bounds, the results are real."},
 
  25: {"n":25,"title":"Conclusion & recommendations","kicker":"Conclusion","layout":"content","body":[
     "Defender defends what it knows: raw on-disk files (signature), script buffers (AMSI), its own config (Tamper).",
-    "It is largely blind to attacker behaviour: 2/11 stopped (18.2%); obfuscated v1 and fileless v3 both missed.",
-    "Cloud-ON (0/3) and the LSASS ASR rule did not close the gaps — real coverage limits, not config artefacts.",
-    "The rules close every measured gap: 2 YARA (0 FP / 12,450) + 11 Sigma, 9/9 gaps covered.",
+    "It makes a few narrow behavioural catches but misses much: 5/11 stopped (45.5%); obfuscated v1 and fileless v3 missed.",
+    "A trigger bug had inflated the gaps to 9; fixing it and verifying each detection by threat name gives the real 6.",
+    "The rules: 2 YARA (0 FP / 12,450) + 11 Sigma — fill the 6 gaps and add defence-in-depth for 3.",
     "Recommend: deploy the rule set; keep AMSI and Tamper Protection enabled.",
     "Recommend: enable the LSASS ASR rule + the LSASS Sigma (EID 10) as defence-in-depth.",
     "Recommend: turn on command-line, registry and scheduled-task auditing for the persistence/discovery gaps.",
     "Recommend: constrain Regsvr32 and cmd LOLBins with WDAC / AppLocker."],
     "callout":["Future work","Run every atomic per technique;","enable tier-1 auditing for a full Sigma FP study;","re-check T1003.001 once Sysmon loads;","test beyond the EICAR proxy."],
-    "notes":"To close: within a reproducible, automated framework, Defender defends content it already knows but is largely blind to behaviour. It stopped two of eleven techniques and caught only the two payload variants that wrote plaintext to disk, and our spot-checks prove neither cloud nor ASR rescues the rest. The contribution is a validated, low-false-positive rule set that now covers all nine measured gaps. The last two were closed not by writing cleverer rules but by widening the telemetry the rules read, which is the general lesson: detection coverage is bounded by what you collect. The recommendations are concrete and ordered by impact: deploy the rules, keep the two working layers on, add LSASS defence-in-depth, enable the auditing the Sigma rules need, and constrain LOLBins. Future work turns on the tier-1 channels so the remaining nine rules get a live false-positive figure, broadens the atomic matrix, and revisits LSASS once Sysmon can be loaded."},
+    "notes":"To close: within a reproducible, automated framework, Defender defends content it already knows and makes a few narrow behavioural catches, but still misses much behaviour. It stopped five of eleven techniques and caught only the two payload variants that wrote plaintext to disk. That five-of-eleven figure is itself a product of the measurement discipline — a trigger bug had inflated the gap count to nine until it was found and fixed, after which every detection was re-verified in isolation and attributed to its own threat name. The contribution is a validated, low-false-positive rule set that fills the six real gaps and adds defence-in-depth for three narrowly-caught techniques, built by widening the telemetry the rules read rather than by writing cleverer rules — the general lesson being that detection coverage is bounded by what you collect. The recommendations are concrete and ordered by impact. Future work re-runs the cloud-ON and ASR spot-checks against the verified gaps, turns on the tier-1 channels so the remaining rules get a live false-positive figure, and broadens the atomic matrix."},
 
  26: {"n":26,"title":"The whole pipeline on one page","kicker":"Overview","layout":"overview","body":[],
     "notes":"Before the details, here is the entire system end-to-end. Both measurement axes feed one deterministic loop. Axis A hands Defender the four payload forms; Axis B drives the eleven ATT&CK atomics. run_measure.py runs every trial through the same six stages — reset, trigger, collect logs, fidelity, score, write — and emits exactly one row to results.sqlite. That single store then drives everything downstream: the Chapter-4 report tables and the supplementary YARA/Sigma rule set for the gaps. The next five slides zoom into each piece: the two axes, the four states and fidelity gate, the three code blocks, the evidence log, and the isolated environment."},

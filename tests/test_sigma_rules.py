@@ -47,17 +47,23 @@ class SigmaLogic(unittest.TestCase):
                 f"{stem}: not reachable from a native Windows channel ({native})")
 
     def test_gap_techniques_all_have_a_rule(self):
-        """The nine Axis-B techniques Defender missed must each be covered by at least one rule."""
+        """Every measured Axis-B technique must be covered by at least one rule: the six verified
+        gaps as gap-fillers, and the three narrowly-caught techniques (T1003.001, T1555, T1218.010)
+        as defence-in-depth."""
         import glob
         tags = set()
         for path in glob.glob(self.sv.SIGMA_GLOB):
             with open(path, encoding="utf-8") as fh:
                 rule = yaml.safe_load(fh)
             tags.update(str(t).lower() for t in (rule.get("tags") or []))
-        for technique in ("t1082", "t1057", "t1218.010", "t1059.003",
-                          "t1547.001", "t1053.005", "t1003.001", "t1555", "t1140"):
+        # six verified gaps
+        for technique in ("t1082", "t1057", "t1059.003", "t1547.001", "t1053.005", "t1140"):
             self.assertIn(f"attack.{technique}", tags,
                           f"measured gap {technique.upper()} has no supplementary rule")
+        # three defence-in-depth (Defender catches these only narrowly)
+        for technique in ("t1003.001", "t1555", "t1218.010"):
+            self.assertIn(f"attack.{technique}", tags,
+                          f"defence-in-depth technique {technique.upper()} has no rule")
 
 
 if __name__ == "__main__":
