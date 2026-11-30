@@ -244,9 +244,10 @@ def measure_one(conn, run_id, item: dict, cfg: dict) -> dict:
         static = static_scan(scan_target, cfg)
     else:  # behavior
         tid = item.get("technique_id")
-        res = atomic_runner.invoke_atomic(
-            tid, test_number=item.get("test_number"), cfg=cfg,
-        )
+        tnum = item.get("test_number")
+        # Run the ATTACK. cleanup=False is essential: Invoke-AtomicTest -Cleanup runs the
+        # atomic's cleanup commands WITHOUT the technique, so it would measure nothing.
+        res = atomic_runner.invoke_atomic(tid, test_number=tnum, cleanup=False, cfg=cfg)
         trigger_started_at = res.started_iso
         trigger_ended_at = res.ended_iso
         technique_ran = res.ran
@@ -254,6 +255,9 @@ def measure_one(conn, run_id, item: dict, cfg: dict) -> dict:
         # (a detection), which we can only tell once the evidence is collected below.
         trigger_failed = (not res.ran and not res.exit_ok)
         trigger_stderr = (res.stderr or "technique did not run")[:160]
+        # Did the atomic actually dispatch (vs. being stopped by the safety guard)? If so it
+        # will need a separate cleanup pass after evidence collection.
+        attack_dispatched = "blocked on non-cloud-vm" not in (res.stderr or "")
 
     # 3) Log collection window
     collect_complete = wait_collect_window(cfg)
@@ -281,6 +285,12 @@ def measure_one(conn, run_id, item: dict, cfg: dict) -> dict:
         elif trigger_failed:
             had_error = True
             err_parts.append(trigger_stderr)
+
+        # Restore the box: run the atomic's cleanup as a SEPARATE pass, AFTER evidence
+        # collection so cleanup activity never lands in the detection window. Best-effort and
+        # unscored; skipped when the trigger was stopped by the safety guard.
+        if attack_dispatched:
+            atomic_runner.invoke_atomic(tid, test_number=tnum, cleanup=True, cfg=cfg)
 
     # 4) Fidelity
     fid = fidelity.compute_fidelity(

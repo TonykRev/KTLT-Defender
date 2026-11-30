@@ -215,6 +215,64 @@ class MeasureOneBehaviorBlockedDetected(unittest.TestCase):
         self.assertIsNotNone(rec["error_message"])
 
 
+class MeasureOneBehaviorAttackThenCleanup(unittest.TestCase):
+    """The behaviour trigger must RUN the attack (cleanup=False) and then a SEPARATE cleanup pass."""
+
+    def test_runs_attack_then_separate_cleanup(self):
+        item = {"axis": "behavior", "technique_id": "T1082",
+                "scenario_group": "G5", "test_number": 1, "invasive": False}
+        ran = SimpleNamespace(
+            technique_id="T1082", test_number=1,
+            started_iso="2026-01-01T00:00:01+00:00", ended_iso="2026-01-01T00:00:02+00:00",
+            ran=True, exit_ok=True, stdout="Executing test: T1082-1", stderr="")
+        seen = []
+
+        def fake(tid, test_number=None, cleanup=False, cfg=None):
+            seen.append(cleanup)
+            return ran
+
+        with mock.patch.multiple(
+                rm,
+                run_reset=mock.Mock(return_value={
+                    "reset_ok": True, "reset_done_at": "2026-01-01T00:00:00+00:00"}),
+                wait_collect_window=mock.Mock(return_value=True),
+                collect_evidence=mock.Mock(return_value=[])), \
+             mock.patch.object(rm.atomic_runner, "invoke_atomic", side_effect=fake), \
+             mock.patch.object(rm.db_writer, "write_measurement", return_value=21):
+            rec = rm.measure_one(conn=object(), run_id=1, item=item, cfg=CFG)
+        # attack first (cleanup=False), then a separate cleanup pass (cleanup=True)
+        self.assertEqual(seen, [False, True])
+        # technique ran, no detection -> a genuine gap
+        self.assertEqual(rec["state"], "not_detected")
+
+    def test_blocked_trigger_skips_cleanup(self):
+        # An invasive technique on dev is stopped by the guard -> no cleanup pass is attempted.
+        item = {"axis": "behavior", "technique_id": "T1003.001",
+                "scenario_group": "G3", "test_number": 1, "invasive": True}
+        blocked = SimpleNamespace(
+            technique_id="T1003.001", test_number=1,
+            started_iso="2026-01-01T00:00:01+00:00", ended_iso="2026-01-01T00:00:02+00:00",
+            ran=False, exit_ok=False, stdout="",
+            stderr="blocked on non-cloud-vm machine (machine_label=dev-win11): invasive technique")
+        seen = []
+
+        def fake(tid, test_number=None, cleanup=False, cfg=None):
+            seen.append(cleanup)
+            return blocked
+
+        with mock.patch.multiple(
+                rm,
+                run_reset=mock.Mock(return_value={
+                    "reset_ok": True, "reset_done_at": "2026-01-01T00:00:00+00:00"}),
+                wait_collect_window=mock.Mock(return_value=True),
+                collect_evidence=mock.Mock(return_value=[])), \
+             mock.patch.object(rm.atomic_runner, "invoke_atomic", side_effect=fake), \
+             mock.patch.object(rm.db_writer, "write_measurement", return_value=22):
+            rm.measure_one(conn=object(), run_id=1, item=item, cfg=CFG)
+        # only the attack call happened; cleanup skipped because the guard blocked it
+        self.assertEqual(seen, [False])
+
+
 class ScorerTechniqueRanSignal(unittest.TestCase):
     """Behavioral axis with no Sysmon: the runner's technique_ran signal drives not_detected."""
 

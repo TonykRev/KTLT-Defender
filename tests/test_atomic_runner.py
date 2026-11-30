@@ -61,6 +61,24 @@ class TestAtomicRunner(unittest.TestCase):
         self.assertIn("-GetPrereqs", cmd)
         self.assertIn("-Cleanup", cmd)
 
+    def test_default_trigger_runs_attack_not_cleanup(self):
+        # The default (cleanup=False) MUST run the technique, i.e. no -Cleanup on the command;
+        # -Cleanup would run only the atomic's cleanup commands and measure nothing.
+        self.assertNotIn("-Cleanup", atomic_runner.build_command("T1082", 1))
+        self.assertIn("-Cleanup", atomic_runner.build_command("T1082", 1, cleanup=True))
+        with mock.patch.object(common, "run_powershell", return_value=_cp()) as m:
+            atomic_runner.invoke_atomic("T1082", test_number=1, cfg=DEV)
+        self.assertNotIn("-Cleanup", m.call_args[0][0])
+
+    def test_noninvasive_nondiscovery_blocked_on_dev(self):
+        # After the trigger fix the attack really runs, so a non-discovery technique like
+        # T1059.001 (Mimikatz) must NOT detonate on a dev machine - only T1082/T1057 may.
+        with mock.patch.object(common, "run_powershell") as m:
+            r = atomic_runner.invoke_atomic("T1059.001", cfg=DEV)
+        self.assertFalse(r.ran)
+        self.assertIn("blocked", r.stderr)
+        m.assert_not_called()
+
     def test_powershell_failure_does_not_crash(self):
         with mock.patch.object(common, "run_powershell", side_effect=OSError("no ps")):
             r = atomic_runner.invoke_atomic("T1082", cfg=DEV)

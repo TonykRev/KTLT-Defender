@@ -131,11 +131,34 @@ _Updated: 2026-11-27_
     wider than the text area. Optional report deps recorded in `requirements.txt` (python-docx,
     python-pptx) — the measurement tool itself still needs only `pyyaml`.
 
-**Next task:** Deliverables are consistent again (`.md` → `.docx` → `.pptx` all say 11 Sigma / 9-of-9
-gaps). **Open `report/KTLD_Report.docx` in Word once and accept the "update fields" prompt** so the
-TOC fills in, then check layout. Optional, high value: run `vm\enable_telemetry.ps1 -Apply -RegistrySacl`
-elevated, use the machine normally for some days, then re-run `rules\sigma_fp_scan.py` to give the
-other 9 rules a real FP figure. Commits await manual `git push origin main`.
+- ⚠️ **Phase 6 — CRITICAL TRIGGER BUG FIXED** (2026-11-30). The automated Axis-B trigger was
+  broken: `run_measure.measure_one` called `atomic_runner.invoke_atomic(... )` with the default
+  `cleanup=True`, i.e. it ran **`Invoke-AtomicTest <id> -TestNumbers <n> -Cleanup`** — and `-Cleanup`
+  is a standalone cleanup MODE that runs the atomic's cleanup commands **without executing the
+  technique**. So `python run_measure.py --all-behavior --yes` as committed triggered *nothing* on
+  the behaviour axis (the project's own T1562 runbook correctly used `-Cleanup` as a separate second
+  step; a unit test even asserted `-Cleanup` on the trigger, locking the bug in). **Fix:** trigger now
+  runs the attack (`cleanup=False`), with a **separate `-Cleanup` pass AFTER evidence collection**;
+  defaults flipped to `cleanup=False`; dev guard **tightened** to a `SAFE_DEV_TECHNIQUES={T1082,T1057}`
+  allowlist so the now-live trigger can't detonate e.g. T1059.001 (Mimikatz) on dev-win11. **93 tests**
+  (+4). Files: `engine/atomic_runner.py`, `run_measure.py`, `tests/test_atomic_runner.py`,
+  `tests/test_run_measure.py`, `docs/specs/M3-atomic_runner.md`.
+  - **Impact on results — MUST re-validate before the defense.** The reported **18.2%** was NOT
+    produced by the committed tool: `db/results.sqlite` is hand-reconstructed by `report/reconstruct_db.py`
+    from the Phase-3 evidence, and that evidence shows **real attacks fired on cloud-vm** (T1059.001 →
+    1116/1117 AMSI @3.8 s), which the `-Cleanup`-only path could not produce — so the numbers most
+    likely came from real (manual) runs while the committed pipeline was broken. The cloud-vm held the
+    authoritative raw DB, not available here, so this cannot be fully confirmed on-prem. **Next:** re-run
+    the behaviour axis on cloud-vm with the fixed trigger and confirm the marker `Executing test` is
+    present, T1059.001 stays detected, and ≥2 gaps (T1082, T1003.001) stay not_detected. If they
+    reproduce, 18.2% stands AND is now tool-generated; if a "gap" flips, the result is corrected.
+
+**Next task:** **Re-validate Axis B on cloud-vm with the fixed trigger** (above) before taking 18.2%
+to the defense. Then: deliverables are consistent (`.md` → `.docx` → `.pptx` all say 11 Sigma / 9-of-9
+gaps); **open `report/KTLD_Report.docx` in Word once and accept the "update fields" prompt** so the
+TOC fills in. Optional: run `vm\enable_telemetry.ps1 -Apply -RegistrySacl` elevated, use the machine
+normally for some days, then re-run `rules\sigma_fp_scan.py` for a real FP figure on the other 9 rules.
+Commits await manual `git push origin main`.
 
 ## 🔁 Habit for updating this file
 - Lock in an important decision → record it in the matching section right away.

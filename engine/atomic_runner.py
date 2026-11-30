@@ -22,6 +22,12 @@ INVASIVE_TECHNIQUES = {
 
 CLOUD_LABEL = "cloud-vm"
 
+# On a non-cloud-vm machine the trigger now REALLY runs the technique (cleanup=False),
+# so only this harmless-discovery allowlist may detonate live; every other technique -
+# invasive or not - is blocked, matching the dev-win11 boundary in docs/SAFETY.md. The
+# full G1-G5 matrix is measured on cloud-vm.
+SAFE_DEV_TECHNIQUES = {"T1082", "T1057"}
+
 
 @dataclass
 class AtomicResult:
@@ -41,8 +47,23 @@ def is_invasive(technique_id: str) -> bool:
     return any(tid == t or tid.startswith(t) for t in INVASIVE_TECHNIQUES)
 
 
+def _allowed_on_dev(technique_id: str) -> bool:
+    """True if this technique may run LIVE on a non-cloud-vm machine (safe discovery only)."""
+    tid = (technique_id or "").strip().upper()
+    base = tid.split(".")[0]
+    return (tid in SAFE_DEV_TECHNIQUES or base in SAFE_DEV_TECHNIQUES) and not is_invasive(tid)
+
+
 def build_command(technique_id: str, test_number=None, get_prereqs=False,
-                  cleanup=True) -> str:
+                  cleanup=False) -> str:
+    """Build the PowerShell command.
+
+    cleanup=False runs the TECHNIQUE itself (the attack); cleanup=True runs ONLY the
+    atomic's cleanup commands. Invoke-AtomicTest's -Cleanup is a standalone cleanup MODE,
+    not "run then clean" - so the orchestrator triggers the attack first (cleanup=False)
+    and runs a SEPARATE cleanup pass (cleanup=True) afterwards. Passing -Cleanup on the
+    trigger would run the cleanup commands without ever executing the technique.
+    """
     # Only allow safe characters in the id to prevent command injection.
     if not re.fullmatch(r"T\d{4}(\.\d{3})?", technique_id):
         raise ValueError(f"invalid technique id: {technique_id!r}")
@@ -57,18 +78,21 @@ def build_command(technique_id: str, test_number=None, get_prereqs=False,
 
 
 def invoke_atomic(technique_id: str, *, test_number=None, get_prereqs=False,
-                  cleanup=True, cfg=None) -> AtomicResult:
-    """Run one Atomic test by technique id (with invasive-technique blocking)."""
+                  cleanup=False, cfg=None) -> AtomicResult:
+    """Run one Atomic test by technique id. cleanup=False runs the attack; cleanup=True runs
+    only the atomic's cleanup commands. The non-cloud-vm safety block is applied either way."""
     if cfg is None:
         cfg = common.load_config()
     label = (cfg.get("environment") or {}).get("machine_label")
 
-    if label != CLOUD_LABEL and is_invasive(technique_id):
+    if label != CLOUD_LABEL and not _allowed_on_dev(technique_id):
         now = common.utcnow_iso()
+        why = ("invasive technique" if is_invasive(technique_id)
+               else "only T1082/T1057 discovery may run live off cloud-vm")
         return AtomicResult(
             technique_id=technique_id, test_number=test_number,
             started_iso=now, ended_iso=now, ran=False, exit_ok=False,
-            stderr=(f"blocked on non-cloud-vm machine (machine_label={label}); "
+            stderr=(f"blocked on non-cloud-vm machine (machine_label={label}): {why}; "
                     "see docs/SAFETY.md"),
         )
 
